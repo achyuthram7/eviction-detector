@@ -6,6 +6,7 @@ there), so it shows as "Not sure". Optional questions left blank show "—"."""
 from __future__ import annotations
 
 from collections.abc import Callable
+from types import SimpleNamespace
 
 from core.models import LandlordPolicy, LandlordResponse, TenantResponse
 
@@ -116,6 +117,16 @@ def landlord_rows(resp: LandlordResponse, t: Callable[..., str]) -> list[Row]:
 def policy_rows(policy: LandlordPolicy, t: Callable[..., str]) -> list[Row]:
     pct = t("unsure") if policy.min_to_dismiss_pct is None else f"{policy.min_to_dismiss_pct:.0f}%"
     return [(t("q_min_dismiss_pct"), pct)] + _plan_rows(policy, t)
+
+
+def submission_rows(role: str, answers: dict, t: Callable[..., str]) -> list[Row]:
+    """Rows for answers saved on a "Find your case" submission (a plain dict)."""
+    from core.intake import LANDLORD_FIELDS, TENANT_FIELDS
+
+    if role == "landlord":
+        names = (*LANDLORD_FIELDS, "min_to_dismiss_pct")
+        return landlord_rows(SimpleNamespace(**{n: answers.get(n) for n in names}), t)
+    return tenant_rows(SimpleNamespace(**{n: answers.get(n) for n in TENANT_FIELDS}), t)
 
 
 def values_from(obj, fields: tuple[str, ...]) -> dict:

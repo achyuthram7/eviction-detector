@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 from app.auth import check_csrf, require_roles
 from app.deps import get_db
 from app.templating import render
+from core import demo_dates
 from core.audit import log
 from core.constants import ADMIN, CLERK
 from core.importer import import_csv
@@ -94,7 +95,9 @@ def import_demo_file(
     files = _demo_files()
     if name not in files:
         raise HTTPException(status_code=404, detail="Not found")
-    return _import_and_report(request, db, user, files[name], name, {"file": name, "demo": True})
+    # The demo files keep the dates they were generated with; move them to match the database.
+    source = demo_dates.export_for_import(files[name]) if demo_dates.offset_days() else files[name]
+    return _import_and_report(request, db, user, source, name, {"file": name, "demo": True})
 
 
 @router.post("/import", dependencies=[Depends(check_csrf)])

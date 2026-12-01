@@ -30,6 +30,7 @@ class Settings:
     secret_key: str
     public_base_url: str
     active_staff_roles: frozenset[str]
+    demo_keep_dates_current: bool
     app: dict
     scoring: dict
     synthetic: dict
@@ -46,6 +47,12 @@ class Settings:
     @property
     def demo_dir(self) -> Path:
         return self.data_dir / "demo"
+
+
+def _flag(env: str | None, default: bool) -> bool:
+    if env is None or not env.strip():
+        return bool(default)
+    return env.strip().lower() in ("1", "true", "yes", "on")
 
 
 @lru_cache(maxsize=1)
@@ -74,6 +81,9 @@ def get_settings() -> Settings:
         public_base_url=(os.environ.get("PUBLIC_BASE_URL") or "http://localhost:8000").rstrip("/"),
         # Staff roles allowed to sign in; the others are paused (config/app.yaml).
         active_staff_roles=frozenset(r.strip().lower() for r in roles if r.strip()) & set(ROLES),
+        demo_keep_dates_current=_flag(
+            os.environ.get("DEMO_KEEP_DATES_CURRENT"), app.get("demo_keep_dates_current", False)
+        ),
         app=app,
         scoring=load_yaml("scoring.yaml"),
         synthetic=load_yaml("synthetic.yaml"),

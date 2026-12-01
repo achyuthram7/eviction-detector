@@ -18,6 +18,15 @@
       var value = checked ? checked.value : select ? select.value : "";
       setShown(el, value === parts[1]);
     });
+    // A field with data-required-when="a,b" is required while box a or b is ticked.
+    form.querySelectorAll("[data-required-when]").forEach(function (input) {
+      var names = input.getAttribute("data-required-when").split(",");
+      input.required = names.some(function (n) {
+        var box = form.querySelector('[name="' + n + '"]');
+        return box && box.checked;
+      });
+      if (!input.required) input.setCustomValidity("");
+    });
     // A ticked "Not sure" box switches off the amount next to it (so it isn't required or sent).
     form.querySelectorAll("[data-unsure-for]").forEach(function (box) {
       var input = document.getElementById(box.getAttribute("data-unsure-for"));
@@ -32,7 +41,9 @@
     var msg = form.getAttribute("data-required-msg");
     if (!msg) return;
     form.addEventListener("invalid", function (e) {
-      if (e.target.validity.valueMissing) e.target.setCustomValidity(msg);
+      if (e.target.validity.valueMissing) {
+        e.target.setCustomValidity(e.target.getAttribute("data-required-msg") || msg);
+      }
     }, true);
     function clear(e) {
       var t = e.target;

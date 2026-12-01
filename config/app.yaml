@@ -7,6 +7,11 @@ case_type: EV
 # Small-claims cap. A claim equal to (or above) this is treated as "amount unknown".
 claim_cap: 10000
 
+# Keep the synthetic demo current: every date in the demo data moves forward to today, so
+# hearings stay upcoming instead of sliding into the past (core/demo_dates.py). Synthetic data
+# only: switch this off for anything else. DEMO_KEEP_DATES_CURRENT=false also turns it off.
+demo_keep_dates_current: true
+
 # Staff roles that can sign in. TEMPORARY (November 2026): judge only, while the judge view is
 # tested. To turn the other roles back on, list all four: [clerk, facilitator, judge, admin].
 # The ACTIVE_STAFF_ROLES environment variable (comma-separated) overrides this list.

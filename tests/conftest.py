@@ -19,6 +19,7 @@ def _isolated_env(tmp_path, monkeypatch):
     monkeypatch.setenv("SECRET_KEY", "test-secret")
     # Tests cover every role, whatever config/app.yaml currently pauses.
     monkeypatch.setenv("ACTIVE_STAFF_ROLES", "clerk,facilitator,judge,admin")
+    monkeypatch.setenv("DEMO_KEEP_DATES_CURRENT", "false")  # tests freeze the date instead
     reset_settings()
     reset_engine()
     init_db(drop=True)

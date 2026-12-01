@@ -279,6 +279,10 @@ def parse_tenant_form(form: Mapping) -> FormResult:
     _choice(form, "preferred_language", res, LANGUAGES)
     _not_sure(form, res, TENANT_NOT_SURE)
     _require(res, *TENANT_REQUIRED)
+    # Agreeing to texts or calls only helps if staff have a number to use.
+    wants_contact = res.values.get("consent_text") or res.values.get("consent_call")
+    if wants_contact and not res.values.get("contact_phone"):
+        res.errors["contact_phone"] = "err_phone_needed"
     if res.values.get("wants") == "move":
         _require(res, "move_time_days")
     else:
@@ -571,9 +575,11 @@ def submit_fallback(
     """Record a case-number + last-name submission.
 
     The caller must show the same neutral page whatever happens here, so nothing about the
-    case leaks. A tenant match attaches the answers as *unverified* (unless the party already
-    answered through their link); anything else goes to the staff review queue. Landlord
-    fallbacks always go to review (PLAN.md default C1).
+    case leaks. A tenant match attaches the answers as *unverified*, and a later lookup by the
+    same tenant updates them. Answers the party gave through their link, or that staff verified,
+    are kept. Anything else goes to the staff review queue. Landlord fallbacks always go to
+    review (PLAN.md default C1). Answers that were not attached show on the case page
+    (pending_submissions), so the judge and staff can still see them.
     """
     role = role if role in (TENANT, LANDLORD) else TENANT
     number = (case_number or "").strip().upper()[:80]
@@ -595,7 +601,8 @@ def submit_fallback(
             if party is not None:
                 sub.matched_party_id = party.id
                 sub.status = "matched_unverified"
-                if get_tenant_response(session, party) is None:
+                current = get_tenant_response(session, party)
+                if current is None or (current.source == "fallback" and not current.verified):
                     save_tenant_response(
                         session,
                         party,
@@ -605,10 +612,37 @@ def submit_fallback(
                         language=language,
                     )
                     matched_case = case
+                elif current.source == "fallback":
+                    sub.note = "Staff already verified this tenant's answers; those answers kept."
                 else:
                     sub.note = "Party already answered through their link; those answers kept."
     session.flush()
     return sub, matched_case
+
+
+def pending_submissions(session: Session, case: Case) -> list[dict]:
+    """ "Find your case" answers sent for this case number that are not part of the case's
+    answers (and so not in its score), with the reason. Shown on the staff case page."""
+    subs = session.scalars(
+        select(FallbackSubmission)
+        .where(
+            FallbackSubmission.case_number_entered == case.case_number,
+            FallbackSubmission.status.in_(("review", "matched_unverified")),
+        )
+        .order_by(FallbackSubmission.created_at.desc())
+    ).all()
+    pending = []
+    for sub in subs:
+        if sub.status == "matched_unverified" and not sub.note:
+            continue  # attached: already shown with that tenant's answers
+        if sub.role_claimed == LANDLORD:
+            reason = "Landlord answers sent this way wait for staff review before they count."
+        elif sub.note:
+            reason = sub.note
+        else:
+            reason = "The last name didn't match a tenant on this case."
+        pending.append({"sub": sub, "reason": reason})
+    return pending
 
 
 def attach_fallback(

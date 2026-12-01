@@ -14,12 +14,12 @@ RUN pip install -r requirements.lock.txt
 COPY . .
 # Hosts without a persistent disk (e.g. Render's free plan) build with SEED_AT_BUILD=true: the
 # demo data, tests and reports are baked into the image, so the container starts in seconds and
-# every restart returns to the same clean demo. The data's date is kept in data/.seed_date.
+# every restart returns to the same clean demo, moved forward to today's date (core/demo_dates.py).
 ARG SEED_AT_BUILD=false
 RUN useradd --create-home --uid 1000 appuser \
     && mkdir -p /app/data /app/reports \
     && if [ "$SEED_AT_BUILD" = "true" ]; then \
-         python manage.py demo && date +%F > /app/data/.seed_date; \
+         python manage.py demo; \
        fi \
     && chown -R appuser:appuser /app
 

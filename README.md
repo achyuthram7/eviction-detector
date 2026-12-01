@@ -150,6 +150,7 @@ container starts as root only to make that folder writable, then runs as `appuse
 | `DATABASE_URL` | no | `sqlite:///data/app.db` | SQLAlchemy URL |
 | `SQLITE_BUSY_TIMEOUT` | no | `30` | seconds a write waits for SQLite's lock before the import page asks the user to retry |
 | `APP_TODAY` | no | real date | freeze "today" (YYYY-MM-DD) for a reproducible demo |
+| `DEMO_KEEP_DATES_CURRENT` | no | `demo_keep_dates_current` in `config/app.yaml` (`true`) | move the synthetic demo's dates forward to today; turn off for any non-demo data |
 | `ACTIVE_STAFF_ROLES` | no | `active_staff_roles` in `config/app.yaml` | comma-separated staff roles that can sign in; the rest are paused |
 | `SEED_ON_START` | no | `true` | Docker: build demo data on first start |
 | `DATA_DIR`, `REPORTS_DIR` | no | `data/`, `reports/` | where generated files go |
@@ -165,13 +166,15 @@ repository and apply. It creates one Docker web service on the **free** plan and
 `SECRET_KEY`.
 
 - The free plan has no persistent disk, so the image is built with `SEED_AT_BUILD=true`: the demo
-  data, tests and reports are generated during the build (a few minutes), and the app's date is
-  fixed at the build date (`APP_TODAY`, override it in Render if needed).
+  data, tests and reports are generated during the build (a few minutes). The app uses the real
+  date and moves every demo date forward to match it (`demo_keep_dates_current` in
+  `config/app.yaml`), so hearings stay upcoming however long ago the image was built.
 - The service sleeps after 15 minutes without visits; the next visit takes about a minute to
   wake it. Every wake-up or restart returns to the clean demo, so **anything entered on the site
   (intakes, statuses, imports) is lost**. Run usability sessions on a local copy, or switch to a
   paid plan with a disk (see the comment in `render.yaml`).
-- Each push to `main` rebuilds and redeploys, which also refreshes the demo to the new date.
+- Each push to `main` rebuilds and redeploys, which regenerates the demo data: case numbers and
+  party links change, so make scenario cards after the last deploy.
 
 The demo passwords above are public, so anyone with the URL can sign in. Share the address only
 with the team.

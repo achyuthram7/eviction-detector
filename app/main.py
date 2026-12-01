@@ -4,12 +4,14 @@ from __future__ import annotations
 
 from fastapi import FastAPI, Request
 from fastapi.staticfiles import StaticFiles
+from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.sessions import SessionMiddleware
 
 from app import auth
 from app.routes import admin, public, staff
 from app.templating import APP_DIR, render
+from core import demo_dates
 from core.settings import get_settings
 
 # Everything is served from this origin: no CDNs, fonts or analytics (hard rule 5: offline).
@@ -27,6 +29,13 @@ def create_app() -> FastAPI:
         redoc_url=None,
         openapi_url=None,
     )
+
+    @app.middleware("http")
+    async def keep_demo_current(request: Request, call_next):
+        # Synthetic demo only: move demo dates up to today, at most once a day (core/demo_dates).
+        if settings.demo_keep_dates_current and demo_dates.check_due():
+            await run_in_threadpool(demo_dates.keep_current)
+        return await call_next(request)
 
     @app.middleware("http")
     async def security_headers(request: Request, call_next):

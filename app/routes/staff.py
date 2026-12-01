@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session
 from app.auth import check_csrf, current_user, require_roles
 from app.deps import get_db
 from app.i18n import translator
-from app.presenters import landlord_rows, tenant_rows
+from app.presenters import landlord_rows, submission_rows, tenant_rows
 from app.templating import render
 from core import clock, pipeline
 from core.audit import log
@@ -35,7 +35,7 @@ from core.constants import (
     TERMINAL_STATUSES,
 )
 from core.diversion import build_checklist
-from core.intake import attach_fallback, reject_fallback
+from core.intake import attach_fallback, pending_submissions, reject_fallback
 from core.models import (
     CallLog,
     Case,
@@ -162,6 +162,10 @@ def _case_context(db: Session, case: Case, user: User) -> dict:
             "rows": landlord_rows(l_resp, t) if l_resp else [],
             "url": party_url(landlord) if landlord else None,
         },
+        pending=[
+            {**item, "rows": submission_rows(item["sub"].role_claimed, item["sub"].answers, t)}
+            for item in pending_submissions(db, case)
+        ],
         score=score,
         history=history,
         changes=changes,

@@ -84,6 +84,19 @@
     {% endif %}
   </section>
 </div>
+{% if pending %}
+<section class="panel pending-answers" aria-labelledby="pending-h">
+  <h2 id="pending-h">Answers sent through "Find your case" that aren't on this case</h2>
+  <p class="muted">These were sent with this case number but are not part of the answers above, so they don't count toward the score.{% if can_work %} Attach or reject them in the <a href="/staff/review">review queue</a>.{% endif %}</p>
+  {% for item in pending %}
+  <details>
+    <summary>{{ item.sub.role_claimed | capitalize }} · name entered "{{ item.sub.last_name_entered }}" · {{ item.sub.created_at.strftime('%Y-%m-%d %H:%M') }} <strong>(unverified)</strong></summary>
+    <p class="muted">{{ item.reason }}</p>
+    <dl class="answers">{% for label, value in item.rows %}<div><dt>{{ label }}</dt><dd>{{ value }}</dd></div>{% endfor %}</dl>
+  </details>
+  {% endfor %}
+</section>
+{% endif %}
 <p class="muted">Both parties' answers are visible to the judge and court staff only; parties never see each other's answers.</p>
 
 <section class="panel" id="calls" aria-labelledby="calls-h">

@@ -65,6 +65,8 @@ def write_world_files(world: World) -> dict[str, Path]:
     paths.edge_cases_json().write_text(json.dumps(world.edge_cases, indent=2))
     paths.demo_cases_json().parent.mkdir(parents=True, exist_ok=True)
     paths.demo_cases_json().write_text(json.dumps(world.demo_cases, indent=2) + "\n")
+    # A fresh seed starts on its own anchor day: forget any earlier date moves (core/demo_dates).
+    (get_settings().data_dir / ".demo_dates.json").unlink(missing_ok=True)
     return out
 
 

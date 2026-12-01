@@ -49,6 +49,13 @@
       {{ m.check('consent_call', t('opt_calls'), values) }}
     </div>
   </fieldset>
-  {{ m.text('contact_phone', t('q_contact_phone') ~ ' (' ~ t('optional') ~ ')', values, maxlength=40) }}
+  {# Optional, but needed once texts or calls are ticked (app.js; the server checks it too). #}
+  <div class="field{% if errors.get('contact_phone') %} has-error{% endif %}">
+    <label for="f-contact_phone">{{ t('q_contact_phone') }} ({{ t('phone_needed_hint') }})</label>
+    <input id="f-contact_phone" name="contact_phone" type="tel" inputmode="tel" autocomplete="tel" maxlength="40"
+           value="{{ values.get('contact_phone') or '' }}" data-required-when="consent_text,consent_call"
+           data-required-msg="{{ t('err_phone_needed') }}"{{ m.err_attrs('contact_phone', errors) }}>
+    {{ m.err_text('contact_phone', errors, t) }}
+  </div>
   {{ m.radios('preferred_language', t('q_language'), [('English', t('opt_english')), ('Spanish', t('opt_spanish')), ('Other', t('opt_other'))], values, errors, t, req=True) }}
 </section>

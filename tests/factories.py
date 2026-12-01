@@ -62,6 +62,7 @@ def tenant_form(**overrides) -> dict:
         "willing_mediator": "yes",
         "legal_aid": "no",
         "consent_text": "on",
+        "contact_phone": "317-555-0100",  # needed once texts or calls are OK
         "preferred_language": "English",
         "lang": "en",
     }
