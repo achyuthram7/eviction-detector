@@ -49,6 +49,7 @@ TENANT_FIELDS = (
     "consent_call",
     "contact_phone",
     "preferred_language",
+    "anything_else",
 )
 LANDLORD_FIELDS = (
     "amount_owed_now",
@@ -62,6 +63,7 @@ LANDLORD_FIELDS = (
     "extend_moveout_days",
     "goal",
     "willing_mediator",
+    "anything_else",
 )
 POLICY_FIELDS = (
     "accepts_plan",
@@ -132,6 +134,9 @@ POLICY_NOT_SURE = (
     "goal",
 )
 NOT_SURE = "unsure"
+# The optional "Anything else?" answer: free text for staff and the judge, never scored
+# (no AI or keyword matching reads it), capped at this many characters.
+ANYTHING_ELSE_MAX = 500
 ASSISTANCE = ("none", "applied", "pending", "approved")
 WANTS = ("stay", "move")
 WILLING = ("yes", "no", "unsure")
@@ -277,6 +282,7 @@ def parse_tenant_form(form: Mapping) -> FormResult:
     _choice(form, "willing_mediator", res, WILLING)
     _text(form, "contact_phone", res, 40)
     _choice(form, "preferred_language", res, LANGUAGES)
+    _text(form, "anything_else", res, ANYTHING_ELSE_MAX)
     _not_sure(form, res, TENANT_NOT_SURE)
     _require(res, *TENANT_REQUIRED)
     # Agreeing to texts or calls only helps if staff have a number to use.
@@ -303,6 +309,7 @@ def parse_landlord_form(form: Mapping) -> FormResult:
     _int(form, "extend_moveout_days", res, 1, 180)
     _choice(form, "goal", res, GOALS)
     _choice(form, "willing_mediator", res, WILLING)
+    _text(form, "anything_else", res, ANYTHING_ELSE_MAX)
     _not_sure(form, res, LANDLORD_NOT_SURE)
     _require(res, *LANDLORD_REQUIRED)
     _landlord_followups(res)

@@ -169,6 +169,8 @@ class TenantResponse(Base):
     payment_dispute: Mapped[bool] = mapped_column(default=False)
     legal_aid: Mapped[bool | None]
     willing_mediator: Mapped[str | None] = mapped_column(String(10))  # yes / no / unsure
+    # "Anything else?": shown to staff and the judge for context; never scored.
+    anything_else: Mapped[str | None] = mapped_column(Text)
     consent_text: Mapped[bool] = mapped_column(default=False)
     consent_call: Mapped[bool] = mapped_column(default=False)
     contact_phone: Mapped[str | None] = mapped_column(String(40))
@@ -200,6 +202,7 @@ class LandlordResponse(Base):
     extend_moveout_days: Mapped[int | None]
     goal: Mapped[str | None] = mapped_column(String(20))
     willing_mediator: Mapped[str | None] = mapped_column(String(10))
+    anything_else: Mapped[str | None] = mapped_column(Text)  # never scored
     started_at: Mapped[datetime | None]
     submitted_at: Mapped[datetime | None]
     updated_at: Mapped[datetime | None]

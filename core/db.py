@@ -6,7 +6,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
-from sqlalchemy import Engine, create_engine, event
+from sqlalchemy import Engine, create_engine, event, inspect, text
 from sqlalchemy.orm import Session, sessionmaker
 
 from core.settings import get_settings
@@ -75,3 +75,30 @@ def init_db(drop: bool = False) -> None:
     if drop:
         Base.metadata.drop_all(engine)
     Base.metadata.create_all(engine)
+    upgrade_schema()
+
+
+def upgrade_schema() -> list[str]:
+    """Bring an existing database up to date: create missing tables and add missing *optional*
+    columns (e.g. a new optional answer). There is no migration tool, so anything else (a
+    required column, a renamed one) means regenerating the data with `make seed`."""
+    from core.models import Base
+
+    engine = get_engine()
+    Base.metadata.create_all(engine)
+    found = inspect(engine)
+    added = []
+    with engine.begin() as conn:
+        for table in Base.metadata.sorted_tables:
+            have = {c["name"] for c in found.get_columns(table.name)}
+            for col in table.columns:
+                if col.name in have:
+                    continue
+                if not col.nullable or col.primary_key:
+                    raise RuntimeError(
+                        f"{table.name}.{col.name} is required and missing: run `make seed`"
+                    )
+                kind = col.type.compile(dialect=engine.dialect)
+                conn.execute(text(f"ALTER TABLE {table.name} ADD COLUMN {col.name} {kind}"))
+                added.append(f"{table.name}.{col.name}")
+    return added

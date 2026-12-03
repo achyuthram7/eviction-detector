@@ -33,3 +33,14 @@
   {{ m.radios('goal', t('q_goal'), [('rent', t('opt_rent')), ('possession', t('opt_possession')), ('both', t('opt_both')), ('unsure', t('unsure'))], values, errors, t, req=True, u=u) }}
   {{ m.radios('willing_mediator', t('q_ll_mediator'), [('yes', t('yes')), ('no', t('no')), ('unsure', t('unsure'))], values, errors, t, req=True) }}
 </section>
+{% if not policy_mode %}
+<section class="form-section">
+  <h2>{{ t('section_other') }}</h2>
+  {# Free text for staff and the judge; never scored (core/intake.py ANYTHING_ELSE_MAX). #}
+  <div class="field">
+    <label for="f-ll-anything_else">{{ t('q_anything_else') }} ({{ t('optional') }})</label>
+    <p class="muted" id="hint-ll-anything_else">{{ t('anything_else_hint') }}</p>
+    <textarea id="f-ll-anything_else" name="anything_else" rows="4" maxlength="500" aria-describedby="hint-ll-anything_else">{{ values.get('anything_else') or '' }}</textarea>
+  </div>
+</section>
+{% endif %}

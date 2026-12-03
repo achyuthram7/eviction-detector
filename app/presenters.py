@@ -72,6 +72,7 @@ def tenant_rows(resp: TenantResponse, t: Callable[..., str]) -> list[Row]:
         (t("q_consent"), "; ".join(consent) or t("no")),
         (t("q_contact_phone"), resp.contact_phone or "—"),
         (t("q_language"), language),
+        (t("q_anything_else"), resp.anything_else or "—"),
     ]
 
 
@@ -111,7 +112,8 @@ def landlord_rows(resp: LandlordResponse, t: Callable[..., str]) -> list[Row]:
         rows.append((t("q_min_dismiss"), _money(resp.min_to_dismiss, unsure)))
     else:
         rows.append((t("q_min_dismiss_pct"), f"{resp.min_to_dismiss_pct:.0f}%"))
-    return rows + _plan_rows(resp, t)
+    rows += _plan_rows(resp, t)
+    return rows + [(t("q_anything_else"), getattr(resp, "anything_else", None) or "—")]
 
 
 def policy_rows(policy: LandlordPolicy, t: Callable[..., str]) -> list[Row]:

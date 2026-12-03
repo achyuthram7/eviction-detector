@@ -12,6 +12,7 @@ from app import auth
 from app.routes import admin, public, staff
 from app.templating import APP_DIR, render
 from core import demo_dates
+from core.db import upgrade_schema
 from core.settings import get_settings
 
 # Everything is served from this origin: no CDNs, fonts or analytics (hard rule 5: offline).
@@ -23,6 +24,7 @@ CSP = (
 
 def create_app() -> FastAPI:
     settings = get_settings()
+    upgrade_schema()  # adds new optional columns to an existing database (core/db.py)
     app = FastAPI(
         title="Eviction Settlement Opportunity Detector (prototype)",
         docs_url=None,  # the built-in API docs load assets from a CDN
