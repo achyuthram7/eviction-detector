@@ -206,3 +206,27 @@ def test_yes_and_no_are_translated_and_capitalized():
 
     assert translator("en")("yes") == "Yes" and translator("en")("no") == "No"
     assert translator("es")("yes") == "Sí"
+
+
+def test_landlord_reason_counts_come_from_cases_closed_before_filing(session, simple_model):
+    from core.models import CaseScore
+
+    simple_model()
+    closed = [
+        row(
+            100 + i,
+            filing_date="2025-11-03",
+            latest_event="dismissed" if i < 4 else "default_judgment",
+            disposition_type="dismissed_on_payment" if i < 4 else "default_judgment",
+            disposition_date="2026-01-15",
+        )
+        for i in range(6)
+    ]
+    import_rows(session, [*closed, row(1)])  # row 1: an open case from the same landlord
+    session.expire_all()
+    score = session.scalar(
+        select(CaseScore).where(CaseScore.case_id == _case(session).id, CaseScore.is_current)
+    )
+    assert score.features["base"]["landlord_n"] == 6
+    assert score.features["base"]["landlord_settled"] == 4
+    assert any("resolved 4 of 6 past cases" in r for r in score.reasons)

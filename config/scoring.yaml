@@ -43,8 +43,8 @@ confidence:
 
 # Plain-language reason templates. {placeholders} are filled by core/scoring.py.
 reasons:
-  landlord_rate: "this landlord resolved {rate} of past cases without a judgment (court-wide average {avg})"
-  landlord_rate_new: "this landlord has few past cases here, so the court-wide average ({avg}) is used"
+  landlord_rate: "this landlord resolved {settled} of {closed} past cases without a judgment (average across all courts: {avg})"
+  landlord_rate_new: "this landlord has few past cases ({closed}), so the average across all courts ({avg}) counts for most of their record"
   prior_filings_12m: "{n} other eviction filing(s) against this tenant or address in the past 12 months"
   prior_filings_none: "no other eviction filings against this tenant or address in the past 12 months"
   plaintiff_attorney_yes: "the landlord has an attorney"

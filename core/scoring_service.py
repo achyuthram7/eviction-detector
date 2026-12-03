@@ -169,6 +169,7 @@ def _base_results(model: BaseModel, frame: pd.DataFrame, ids: list[int]) -> dict
             z=z,
             landlord_n=int(feats.iloc[row_i]["landlord_n"]),
             global_rate=float(feats.iloc[row_i]["global_rate"]),
+            landlord_settled=int(feats.iloc[row_i]["landlord_settled"]),
         )
     return out
 
@@ -215,7 +216,9 @@ def rescore_cases(session: Session, case_ids: list[int], *, force_base: bool = F
     reuse = {
         cid: s
         for cid, s in current.items()
-        if not force_base and s.model_version == model.version and "base" in (s.features or {})
+        if not force_base
+        and s.model_version == model.version
+        and "landlord_settled" in (s.features or {}).get("base", {})  # older scores: recompute
     }
     need = [cid for cid in ids if cid not in reuse]
     bases: dict[int, BaseResult] = {}
@@ -230,6 +233,7 @@ def rescore_cases(session: Session, case_ids: list[int], *, force_base: bool = F
             z=b["z"],
             landlord_n=b["landlord_n"],
             global_rate=b["global_rate"],
+            landlord_settled=b["landlord_settled"],
         )
 
     tenants: dict[int, list[TenantAnswers]] = {cid: [] for cid in ids}
@@ -284,6 +288,7 @@ def rescore_cases(session: Session, case_ids: list[int], *, force_base: bool = F
                         "values": {k: _clean(v) for k, v in base.values.items()},
                         "z": base.z,
                         "landlord_n": base.landlord_n,
+                        "landlord_settled": base.landlord_settled,
                         "global_rate": base.global_rate,
                     },
                     "detail": result.detail,

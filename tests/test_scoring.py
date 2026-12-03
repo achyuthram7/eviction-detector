@@ -255,3 +255,20 @@ def test_production_training_holds_recall_on_validation(session):
     assert val["recall"] >= 0.95
     assert model.threshold_low <= model.threshold_high
     assert get_settings().model_path.exists()
+
+
+def test_landlord_reason_shows_the_real_counts_not_the_blended_rate():
+    b = base(landlord_n=40)
+    b.landlord_settled = 30  # 75% raw; the model itself uses the blended (shrunk) rate
+    res = score_case(b, [], None, t_high=T_HIGH, t_low=T_LOW)
+    assert (
+        "Raises: this landlord resolved 30 of 40 past cases without a judgment "
+        "(average across all courts: 50%)"
+    ) in res.reasons
+
+
+def test_landlord_with_few_cases_names_the_all_courts_average():
+    res = score_case(base(landlord_n=3), [], None, t_high=T_HIGH, t_low=T_LOW)
+    assert any(
+        "few past cases (3), so the average across all courts (50%)" in r for r in res.reasons
+    )

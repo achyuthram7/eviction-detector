@@ -32,7 +32,7 @@ deviations and thresholds are stored in `data/model/model.json`.
 
 | Feature | Definition |
 |---|---|
-| Landlord resolution rate | (resolved + m·μ) / (closed + m), counting only this landlord's cases closed before the filing date. μ = court-wide rate as of filing; m = 10 |
+| Landlord resolution rate | (resolved + m·μ) / (closed + m), counting only this landlord's cases closed before the filing date. μ = resolution rate across all courts as of filing; m = 10 |
 | Prior filings (12 months) | other filings sharing a normalized defendant name or address in the previous 365 days (cap 5) |
 | Plaintiff attorney | 0/1 |
 | Defendant count | cap 4 |

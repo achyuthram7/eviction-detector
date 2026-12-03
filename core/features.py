@@ -54,7 +54,8 @@ def compute_features(targets: pd.DataFrame, history: pd.DataFrame | None = None)
     of what the court knew. Returned frame has the same index as `targets`.
 
     Extra columns (not model inputs): court_id, landlord_n (prior closed cases for this
-    landlord), global_rate (court-wide resolution rate as of filing).
+    landlord), landlord_settled (how many of those were resolved without a judgment),
+    global_rate (resolution rate across all courts as of filing).
     """
     cfg = get_settings().scoring["model"]
     cap = float(get_settings().app["claim_cap"])
@@ -153,6 +154,7 @@ def compute_features(targets: pd.DataFrame, history: pd.DataFrame | None = None)
             "days_to_hearing": dth,
             "court_id": targets["court_id"].astype(str).to_numpy(),
             "landlord_n": landlord_n,
+            "landlord_settled": landlord_r,
             "global_rate": global_rate,
         },
         index=targets.index,

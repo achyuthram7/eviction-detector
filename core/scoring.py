@@ -68,6 +68,7 @@ class BaseResult:
     z: dict[str, float]  # standardized values
     landlord_n: int
     global_rate: float
+    landlord_settled: int = 0  # of landlord_n, how many were resolved without a judgment
 
 
 @dataclass
@@ -282,10 +283,13 @@ def _num(x) -> float | None:
 def _base_reason(name: str, base: BaseResult, templates: dict) -> str | None:
     v, z = base.values, base.z
     if name == "landlord_rate":
+        # The raw counts, not the blended rate the model uses, so staff can check them.
         if base.landlord_n < 5:
-            return templates["landlord_rate_new"].format(avg=_pct(base.global_rate))
+            return templates["landlord_rate_new"].format(
+                closed=base.landlord_n, avg=_pct(base.global_rate)
+            )
         return templates["landlord_rate"].format(
-            rate=_pct(v["landlord_rate"]), avg=_pct(base.global_rate)
+            settled=base.landlord_settled, closed=base.landlord_n, avg=_pct(base.global_rate)
         )
     if name == "prior_filings_12m":
         n = int(v["prior_filings_12m"])
