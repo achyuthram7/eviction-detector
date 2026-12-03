@@ -24,7 +24,7 @@
   </label>
   <label>Sort by
     <select name="sort">
-      {% for key, label in SORTS.items() %}<option value="{{ key }}"{% if filters.sort == key %} selected{% endif %}>{{ label }}</option>{% endfor %}
+      {% for key, label in SORTS.items() %}<option value="{{ key }}"{% if filters.sort == key %} selected{% endif %}>{{ label }}{% if filters.sort == key and filters.dir != SORT_DEFAULT_DIR[key] %} (reversed){% endif %}</option>{% endfor %}
     </select>
   </label>
   <label>Pathway

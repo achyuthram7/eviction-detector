@@ -1,11 +1,21 @@
 {% import "staff/_macros.html" as m with context %}
+{% set defaults = {'hearing': 'asc', 'potential': 'desc', 'confidence': 'desc'} %}
+{% macro sort_th(key, label) -%}
+  {%- set active = filters.sort == key -%}
+  {%- set next_dir = ('asc' if filters.dir == 'desc' else 'desc') if active else defaults[key] -%}
+  {%- set params = {'status': filters.status, 'potential': filters.potential, 'confidence': filters.confidence, 'pathway': filters.pathway, 'q': filters.q, 'sort': key, 'dir': next_dir} -%}
+  {%- if filters.show_closed %}{% set _ = params.update({'show_closed': '1'}) %}{% endif -%}
+  <th aria-sort="{{ ('ascending' if filters.dir == 'asc' else 'descending') if active else 'none' }}">
+    <a class="sort{{ ' active' if active }}" href="/staff/queue?{{ params | urlencode }}" title="Sort by {{ label | lower }}">{{ label }} <span class="sort-ind" aria-hidden="true">{% if active %}{{ '▲' if filters.dir == 'asc' else '▼' }}{% else %}↕{% endif %}</span></a>
+  </th>
+{%- endmacro %}
 <p class="muted">{{ rows | length }} case{{ '' if rows | length == 1 else 's' }}{% if sees_restricted %} · restricted cases are included and badged{% endif %}</p>
 <div class="table-wrap">
 <table class="queue">
   <thead>
     <tr>
-      <th>Case</th><th>Hearing</th><th>Tenant</th><th>Landlord</th><th>Potential</th>
-      <th>Pathway</th><th>Confidence</th><th>Consent</th><th>Last contact</th><th>Next action</th><th>Status</th>
+      <th>Case</th>{{ sort_th('hearing', 'Hearing') }}<th>Tenant</th><th>Landlord</th>{{ sort_th('potential', 'Potential') }}
+      <th>Pathway</th>{{ sort_th('confidence', 'Confidence') }}<th>Consent</th><th>Last contact</th><th>Next action</th><th>Status</th>
     </tr>
   </thead>
   <tbody>

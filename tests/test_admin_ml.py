@@ -246,3 +246,18 @@ def test_moving_demo_dates_leaves_upload_and_training_logs_alone(session):
     session.expire_all()
     assert session.get(ImportRun, run.id).imported_at == before
     assert session.scalar(select(func.count()).select_from(Case)) == 1
+
+
+def test_queue_column_headers_sort_both_ways(session, client, history, inline_jobs):
+    run_id = training.start_training(None)
+    training.approve(run_id, None)
+    login(client, "judge")
+    page = client.get("/staff/queue").text
+    assert 'aria-sort="ascending"' in page  # hearing date, soonest first, by default
+    assert "sort=potential&amp;dir=desc" in page and "sort=confidence&amp;dir=desc" in page
+    high_first = client.get("/staff/queue?sort=potential&dir=desc").text
+    assert high_first.index("EV-000001") < high_first.index("EV-000002")
+    assert "sort=potential&amp;dir=asc" in high_first  # clicking again reverses
+    low_first = client.get("/staff/queue?sort=potential&dir=asc").text
+    assert low_first.index("EV-000002") < low_first.index("EV-000001")
+    assert "(reversed)" in low_first  # the Sort by menu shows the reversed order

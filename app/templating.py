@@ -10,7 +10,7 @@ from fastapi.templating import Jinja2Templates
 
 from app.i18n import translator
 from core import constants
-from core.queue import SORTS
+from core.queue import SORT_DEFAULT_DIR, SORTS
 from core.status import diversion_dates
 
 APP_DIR = Path(__file__).resolve().parent
@@ -46,6 +46,7 @@ templates.env.globals.update(
     PATHWAYS=constants.PATHWAYS,
     CONFIDENCES=(constants.HIGH, constants.MEDIUM, constants.LOW),
     SORTS=SORTS,
+    SORT_DEFAULT_DIR=SORT_DEFAULT_DIR,
     diversion_dates=diversion_dates,
     ASSET_VERSION=_asset_version(),
 )

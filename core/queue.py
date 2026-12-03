@@ -210,6 +210,8 @@ SORTS = {
     "chance": "Chance of settling (highest first)",
 }
 CONFIDENCE_ORDER = {HIGH: 0, MEDIUM: 1, LOW: 2}
+# Each order's natural direction; the other direction is the same list reversed.
+SORT_DEFAULT_DIR = {"hearing": "asc", "potential": "desc", "confidence": "desc", "chance": "desc"}
 
 
 def call_list(
@@ -223,6 +225,7 @@ def call_list(
     show_closed: bool = False,
     search: str | None = None,
     sort: str = "hearing",
+    reverse: bool = False,
 ) -> list[QueueRow]:
     q = visible_case_query(role).options(selectinload(Case.parties))
     if not show_closed:
@@ -246,6 +249,8 @@ def call_list(
         rows.sort(key=lambda r: (CONFIDENCE_ORDER.get(r.confidence or "", 9), -(r.final_prob or 0)))
     elif sort == "chance":
         rows.sort(key=lambda r: -(r.final_prob if r.final_prob is not None else -1))
+    if reverse:
+        rows.reverse()
     return rows
 
 

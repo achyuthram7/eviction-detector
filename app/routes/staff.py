@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from datetime import date, datetime
 
-from fastapi import APIRouter, Depends, Form, HTTPException, Request
+from fastapi import APIRouter, Depends, Form, HTTPException, Query, Request
 from fastapi.responses import RedirectResponse, Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -50,7 +50,7 @@ from core.models import (
     TenantResponse,
     User,
 )
-from core.queue import SORTS, call_list, can_see_restricted, get_visible_case
+from core.queue import SORT_DEFAULT_DIR, SORTS, call_list, can_see_restricted, get_visible_case
 from core.status import diversion_dates, refresh_status
 from core.tokens import party_url, qr_png
 
@@ -90,6 +90,7 @@ def queue(
     confidence: str | None = None,
     pathway: str | None = None,
     sort: str | None = None,
+    direction: str | None = Query(None, alias="dir"),
     show_closed: str | None = None,
     q: str | None = None,
     user: User = Depends(current_user),
@@ -100,6 +101,8 @@ def queue(
     if user.role not in CASE_VIEWERS:
         raise HTTPException(status_code=403, detail="Your role cannot do this.")
     sort = sort if sort in SORTS else "hearing"
+    default_dir = SORT_DEFAULT_DIR[sort]
+    direction = direction if direction in ("asc", "desc") else default_dir
     rows = call_list(
         db,
         user.role,
@@ -110,6 +113,7 @@ def queue(
         show_closed=bool(show_closed),
         search=q or None,
         sort=sort,
+        reverse=direction != default_dir,
     )
     ctx = dict(
         rows=rows,
@@ -119,6 +123,7 @@ def queue(
             "confidence": confidence or "",
             "pathway": pathway or "",
             "sort": sort,
+            "dir": direction,
             "show_closed": bool(show_closed),
             "q": q or "",
         },
