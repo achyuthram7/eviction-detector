@@ -280,14 +280,14 @@ def test_tenant_views_own_intake_never_sees_landlord_answers_and_vice_versa(sess
     _open_and_submit(
         client, landlord.token, landlord_form(min_to_dismiss="4321", amount_owed_now="5678")
     )
-    tenant_pages = [
-        client.get(f"/r/{tenant.token}").text,
-        client.get(f"/r/{tenant.token}/done").text,
-    ]
-    landlord_pages = [
-        client.get(f"/r/{landlord.token}").text,
-        client.get(f"/r/{landlord.token}/done").text,
-    ]
+    import re
+
+    def page(url: str) -> str:
+        # Leave out the stylesheet/script version stamps: a hash could contain "777" by chance.
+        return re.sub(r"\?v=[0-9a-f]+", "", client.get(url).text)
+
+    tenant_pages = [page(f"/r/{tenant.token}"), page(f"/r/{tenant.token}/done")]
+    landlord_pages = [page(f"/r/{landlord.token}"), page(f"/r/{landlord.token}/done")]
     for text in tenant_pages:
         assert "4,321" not in text and "4321" not in text and "5,678" not in text
     assert "777" in tenant_pages[1]

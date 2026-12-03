@@ -5,13 +5,15 @@ Plain code on a fixed rule (no AI agent decides anything):
 1. Train a **challenger** logistic regression on every closed case, the same way the model in
    use was built: the newest 20% of closed cases (by filing date) are held back, and only cases
    filed *and* closed before them are used to learn the weights.
-2. Compare the challenger with the **champion** (the model in use) on those held-back cases.
-   They are split into two halves. On half A each model's High line is re-drawn to keep the
-   recall target (95%); half B then measures recall, false alarms, precision and AUC with that
-   line, so the line is never judged on the cases it was drawn on.
-3. The challenger **passes** when it raises fewer false alarms than the champion on half A
-   (ties go to the higher AUC) and still catches at least the recall floor of settlements on
-   half B. Rule and floor live in config/scoring.yaml (retrain).
+2. Compare the challenger with the **champion** (the model in use) on those held-back cases,
+   500 times over (a paired bootstrap, "re-checks"). Each re-check draws a random sample of the
+   held-back cases (with repeats), redraws each model's High line on it to catch 95% of
+   settlements, and measures false alarms, recall and precision on the cases the sample left
+   out, so a line is never judged on the cases it was drawn on. One fixed split was too noisy:
+   on test data it rejected a clearly better model and passed one that was only luckier.
+3. The challenger **passes** when it has fewer false alarms than the champion in at least 80%
+   of the re-checks ("how sure") and its median recall in the re-checks is at least the recall
+   floor (92%). Both numbers live in config/scoring.yaml (retrain).
 4. An admin **approves** a challenger that passed (it becomes the model in use and every open
    case is re-scored; earlier scores are kept as history) or **rejects** it.
 
@@ -86,44 +88,90 @@ def split_closed(frame):
     return closed, feats, train_idx, val_idx, val_start
 
 
-def _compare(model: BaseModel, feats_a, y_a, feats_b, y_b, target: float) -> dict:
-    """Re-draw the High line on half A, then measure on half B (see the module docstring)."""
-    p_a, p_b = model.predict(feats_a), model.predict(feats_b)
-    line = recall_threshold(y_a, p_a, target)
-    on_a = metrics_at(y_a, p_a, line)
-    on_b = metrics_at(y_b, p_b, line)
-    return _clean(
-        {
-            "line": line,
-            "fpr_a": on_a["fpr"],
-            "auc_a": _auc(y_a, p_a),
-            "recall": on_b["recall"],
-            "fpr": on_b["fpr"],
-            "precision": on_b["precision"],
-            "flagged_share": on_b["flagged_share"],
-            "auc": _auc(y_b, p_b),
-        }
-    )
+MEASURES = ("recall", "fpr", "precision", "flagged_share")
 
 
-def _decide(champ: dict | None, chall: dict, floor: float) -> tuple[bool, str]:
-    if chall["recall"] is None or chall["recall"] < floor:
-        caught = "no" if chall["recall"] is None else f"{chall['recall']:.1%}"
-        return False, f"It catches {caught} of settlements on the check cases (needs {floor:.0%})."
-    if champ is None:
-        return True, "No model in use yet; the challenger meets the recall floor."
-    new_fpr = chall["fpr_a"] if chall["fpr_a"] is not None else 1.0
-    old_fpr = champ["fpr_a"] if champ["fpr_a"] is not None else 1.0
-    better = new_fpr < old_fpr - 1e-9
-    tie = abs(new_fpr - old_fpr) <= 1e-9
-    if better or (tie and (chall["auc_a"] or 0) > (champ["auc_a"] or 0)):
+def _median(stats: list[dict], key: str) -> float | None:
+    values = [s[key] for s in stats if not math.isnan(s[key])]
+    return float(np.median(values)) if values else None
+
+
+def recheck(
+    y: np.ndarray,
+    p_new: np.ndarray,
+    p_old: np.ndarray | None,
+    *,
+    target: float,
+    resamples: int,
+    seed: int = 7,
+) -> dict:
+    """Paired re-checks of the held-back cases (see the module docstring, step 2).
+
+    Returns each model's median recall, false alarms, precision and flagged share over the
+    re-checks and, when there is a model in use, how often the new one had fewer false alarms
+    (win_share) and by how many percentage points (median and the middle 90%)."""
+    y = np.asarray(y, dtype=float)
+    rng = np.random.default_rng(seed)  # fixed: the same data always gets the same verdict
+    n = len(y)
+    new_stats, old_stats, diffs = [], [], []
+    for _ in range(resamples):
+        sample = rng.integers(0, n, n)
+        left_out = np.ones(n, dtype=bool)
+        left_out[sample] = False
+        y_in, y_out = y[sample], y[left_out]
+        if len(set(y_in.tolist())) < 2 or len(set(y_out.tolist())) < 2:
+            continue
+        line = recall_threshold(y_in, p_new[sample], target)
+        m_new = metrics_at(y_out, p_new[left_out], line)
+        new_stats.append(m_new)
+        if p_old is not None:
+            line_old = recall_threshold(y_in, p_old[sample], target)
+            m_old = metrics_at(y_out, p_old[left_out], line_old)
+            old_stats.append(m_old)
+            diffs.append(m_new["fpr"] - m_old["fpr"])
+    out = {
+        "resamples": len(new_stats),
+        "new": {k: _median(new_stats, k) for k in MEASURES},
+        "old": {k: _median(old_stats, k) for k in MEASURES} if old_stats else None,
+        "win_share": None,
+    }
+    finite = np.array([d for d in diffs if not math.isnan(d)]) * 100
+    if finite.size:
+        lo, mid, hi = np.percentile(finite, [5, 50, 95])
+        out.update(
+            win_share=float(np.mean(finite < 0)),
+            diff_median=float(mid),
+            diff_lo=float(lo),
+            diff_hi=float(hi),
+        )
+    return out
+
+
+def decide(check: dict, *, floor: float, min_win_share: float) -> tuple[bool, str]:
+    """Pass or fail, with the reason in plain words (see the module docstring, step 3)."""
+    recall, n = check["new"]["recall"], check["resamples"]
+    if recall is None or recall < floor:
+        caught = "no" if recall is None else f"{recall:.0%}"
+        return False, f"In the re-checks it catches {caught} of settlements (needs {floor:.0%})."
+    win = check.get("win_share")
+    if win is None:
         return True, (
-            f"Fewer false alarms ({new_fpr:.1%} vs {old_fpr:.1%}) "
-            f"while still catching {chall['recall']:.1%} of settlements."
+            f"No model in use yet; the new model catches {recall:.0%} of settlements "
+            f"in {n} re-checks."
+        )
+    change = check["diff_median"]
+    if abs(change) < 0.05:
+        typical = "typically no change"
+    else:
+        typical = f"typically {abs(change):.1f} points {'fewer' if change < 0 else 'more'}"
+    if win >= min_win_share:
+        return True, (
+            f"Fewer false alarms in {win:.0%} of {n} re-checks ({typical}), "
+            f"while still catching {recall:.0%} of settlements."
         )
     return False, (
-        f"No fewer false alarms than the model in use ({new_fpr:.1%} vs {old_fpr:.1%}), "
-        "so it isn't an improvement."
+        f"Fewer false alarms in only {win:.0%} of {n} re-checks (needs {min_win_share:.0%}; "
+        f"{typical}), so it isn't clearly better than the model in use."
     )
 
 
@@ -137,7 +185,11 @@ def train_challenger(run_id: int) -> None:
     settings = get_settings()
     cfg = settings.scoring
     target = float(cfg["tiers"]["recall_target"])
-    floor = float(cfg.get("retrain", {}).get("recall_floor", target - 0.03))
+    rules = cfg.get("retrain", {})
+    floor = float(rules.get("recall_floor", target - 0.03))
+    resamples = int(rules.get("resamples", 500))
+    min_win = float(rules.get("min_win_share", 0.80))
+    sure_win = float(rules.get("sure_win_share", 0.90))
     try:
         with session_scope() as session:
             frame = cases_frame(session)
@@ -172,16 +224,22 @@ def train_challenger(run_id: int) -> None:
         }
         keep_version(challenger)
 
-        # Half A / half B: alternate the held-back cases in filing order.
-        val_sorted = list(val_idx)
-        idx_a, idx_b = val_sorted[0::2], val_sorted[1::2]
-        y_a = closed.loc[idx_a, "resolved"].to_numpy()
-        y_b = closed.loc[idx_b, "resolved"].to_numpy()
-        feats_a, feats_b = feats.loc[idx_a], feats.loc[idx_b]
-        chall_m = _compare(challenger, feats_a, y_a, feats_b, y_b, target)
         champion = load_model()
-        champ_m = _compare(champion, feats_a, y_a, feats_b, y_b, target) if champion else None
-        passes, verdict = _decide(champ_m, chall_m, floor)
+        p_old = champion.predict(feats.loc[val_idx]) if champion else None
+        check = recheck(y_val, p_val, p_old, target=target, resamples=resamples)
+        passes, verdict = decide(check, floor=floor, min_win_share=min_win)
+        chall_m = _clean(
+            {**check["new"], "line": challenger.threshold_high, "auc": _auc(y_val, p_val)}
+        )
+        champ_m = (
+            _clean({**check["old"], "line": champion.threshold_high, "auc": _auc(y_val, p_old)})
+            if champion and check["old"]
+            else None
+        )
+        confidence = {
+            k: check.get(k) for k in ("resamples", "win_share", "diff_median", "diff_lo", "diff_hi")
+        }
+        confidence.update(min_win_share=min_win, sure_win_share=sure_win, recall_floor=floor)
 
         with session_scope() as session:
             run = session.get(TrainingRun, run_id)
@@ -193,6 +251,7 @@ def train_challenger(run_id: int) -> None:
             run.compare_from = val_start.date()
             run.champion_metrics = champ_m
             run.challenger_metrics = chall_m
+            run.confidence = confidence
             run.passes = passes
             run.verdict = verdict
             run.status = "pending" if passes else "failed_check"

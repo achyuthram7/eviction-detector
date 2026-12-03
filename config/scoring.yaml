@@ -15,10 +15,15 @@ tiers:
   recall_target: 0.95            # High threshold t_H: highest score keeping recall >= this
   medium_recall_target: 0.99     # Low threshold t_L: High+Medium keep recall >= this
 
-# Admin retraining (core/training.py): a challenger must raise fewer false alarms than the model
-# in use and still catch at least this share of settlements on the check cases (half B). Set a
-# little under the 95% target to allow for chance variation in a few hundred cases.
+# Admin retraining (core/training.py). The new model and the model in use are compared in
+# `resamples` re-checks of the held-back cases (a paired bootstrap). The new model passes when
+# it has fewer false alarms in at least `min_win_share` of them ("how sure") and its median
+# recall in the re-checks is at least `recall_floor` (a little under the 95% target, to allow
+# for chance). At `sure_win_share` or more the result is shown green; between the two, amber.
 retrain:
+  resamples: 500
+  min_win_share: 0.80
+  sure_win_share: 0.90
   recall_floor: 0.92
 
 layer2:

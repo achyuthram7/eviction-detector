@@ -120,7 +120,8 @@ def test_retrain_compare_approve_then_a_same_model_fails_the_check(session, hist
     session.expire_all()
     again = session.get(TrainingRun, second)
     assert again.status == "failed_check" and not again.passes
-    assert "No fewer false alarms" in again.verdict
+    assert "Fewer false alarms in only 0% of" in again.verdict  # identical models never win
+    assert again.confidence["win_share"] == 0.0 and again.confidence["resamples"] >= 450
     assert again.champion_version == run.challenger_version
 
 
@@ -132,14 +133,45 @@ def test_not_enough_closed_cases_is_reported_not_crashed(session, inline_jobs):
     assert run.status == "error" and "Not enough closed cases" in run.error
 
 
-def test_check_rule():
-    champ = {"fpr_a": 0.70, "auc_a": 0.75}
-    better = {"fpr_a": 0.65, "auc_a": 0.74, "recall": 0.95}
-    assert training._decide(champ, better, 0.92)[0]
-    assert not training._decide(champ, {**better, "fpr_a": 0.72}, 0.92)[0]
-    assert training._decide(champ, {**better, "fpr_a": 0.70, "auc_a": 0.80}, 0.92)[0]  # tie: AUC
-    assert not training._decide(champ, {**better, "recall": 0.90}, 0.92)[0]  # below the floor
-    assert training._decide(None, better, 0.92)[0]  # no model in use yet
+def _scores(n: int = 1200, seed: int = 1):
+    """Outcomes plus two sets of scores: a sharp model and a blurrier copy of it."""
+    import numpy as np
+
+    rng = np.random.default_rng(seed)
+    y = (rng.random(n) < 0.5).astype(float)
+    signal = y + rng.normal(0, 0.8, n)
+    sharp = 1 / (1 + np.exp(-2 * signal))
+    blurry = 1 / (1 + np.exp(-2 * (signal + rng.normal(0, 1.2, n))))
+    return y, sharp, blurry
+
+
+def test_rechecks_find_a_clearly_better_model():
+    y, sharp, blurry = _scores()
+    check = training.recheck(y, sharp, blurry, target=0.95, resamples=300)
+    assert check["win_share"] >= 0.95 and check["diff_median"] < 0
+    passes, verdict = training.decide(check, floor=0.92, min_win_share=0.80)
+    assert passes and "Fewer false alarms in" in verdict and "points fewer" in verdict
+    # The other way round, the blurry model is clearly worse.
+    worse = training.recheck(y, blurry, sharp, target=0.95, resamples=300)
+    assert worse["win_share"] <= 0.05
+    assert not training.decide(worse, floor=0.92, min_win_share=0.80)[0]
+
+
+def test_rechecks_are_repeatable_and_identical_models_never_pass():
+    y, sharp, _blurry = _scores()
+    first = training.recheck(y, sharp, sharp, target=0.95, resamples=200)
+    assert first == training.recheck(y, sharp, sharp, target=0.95, resamples=200)  # fixed seed
+    assert first["win_share"] == 0.0
+    passes, verdict = training.decide(first, floor=0.92, min_win_share=0.80)
+    assert not passes and "isn't clearly better" in verdict
+
+
+def test_check_rule_recall_floor_and_first_model():
+    check = {"resamples": 500, "new": {"recall": 0.90}, "win_share": 0.99, "diff_median": -3.0}
+    passes, verdict = training.decide(check, floor=0.92, min_win_share=0.80)
+    assert not passes and "needs 92%" in verdict  # catches too few settlements
+    first = {"resamples": 500, "new": {"recall": 0.95}, "win_share": None}
+    assert training.decide(first, floor=0.92, min_win_share=0.80)[0]  # no model in use yet
 
 
 def test_admin_retrain_pages_flow(session, client, history, inline_jobs):

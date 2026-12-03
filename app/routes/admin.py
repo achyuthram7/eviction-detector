@@ -304,6 +304,7 @@ def retrain_page(request: Request, user: User = Depends(admin_only), db: Session
     closed_cases = db.scalar(
         select(func.count()).select_from(Case).where(Case.latest_event.in_(TERMINAL_EVENTS))
     )
+    rules = get_settings().scoring.get("retrain", {})
     return render(
         request,
         "admin/retrain.html",
@@ -312,7 +313,10 @@ def retrain_page(request: Request, user: User = Depends(admin_only), db: Session
         running=latest is not None and latest.status in training.RUNNING,
         closed_cases=closed_cases,
         uploads=_upload_state(db),
-        floor=get_settings().scoring.get("retrain", {}).get("recall_floor", 0.92),
+        floor=rules.get("recall_floor", 0.92),
+        resamples=rules.get("resamples", 500),
+        min_win=rules.get("min_win_share", 0.80),
+        sure_win=rules.get("sure_win_share", 0.90),
         target=get_settings().scoring["tiers"]["recall_target"],
     )
 

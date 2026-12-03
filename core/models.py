@@ -101,6 +101,8 @@ class TrainingRun(Base):
     champion_metrics: Mapped[dict | None] = mapped_column(JSON)
     challenger_metrics: Mapped[dict | None] = mapped_column(JSON)
     passes: Mapped[bool | None]
+    # "How sure": share of re-checks where the new model had fewer false alarms, and by how much.
+    confidence: Mapped[dict | None] = mapped_column(JSON)
     verdict: Mapped[str | None] = mapped_column(Text)
     decided_at: Mapped[datetime | None]
     decided_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"))

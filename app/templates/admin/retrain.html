@@ -17,8 +17,8 @@
     <summary>How the check works</summary>
     <ol>
       <li>A new model (the <strong>challenger</strong>) learns its weights from all closed cases except the newest 20%, which are held back.</li>
-      <li>The held-back cases are split in two halves. On half A, each model's High line is redrawn to catch {{ (target * 100) | round | int }}% of settlements.</li>
-      <li>The challenger <strong>passes</strong> if it raises fewer false alarms than the model in use on half A (ties go to the higher AUC), and still catches at least {{ (floor * 100) | round | int }}% of settlements on half B.</li>
+      <li>Both models are then re-checked {{ resamples }} times on the held-back cases. Each re-check takes a random sample of them, redraws each model's High line on that sample to catch {{ (target * 100) | round | int }}% of settlements, and counts false alarms on the cases the sample left out.</li>
+      <li>The challenger <strong>passes</strong> when it has fewer false alarms in at least {{ (min_win * 100) | round | int }}% of the re-checks ("how sure") and still catches at least {{ (floor * 100) | round | int }}% of settlements. Green from {{ (sure_win * 100) | round | int }}%, amber between, red below.</li>
       <li>You decide: <strong>Approve</strong> switches to the new model and re-scores every open case (earlier scores are kept), or <strong>Reject</strong> keeps the model in use.</li>
     </ol>
   </details>
@@ -42,15 +42,29 @@
       {% else %}Replaced by a newer training{% endif %}
     </h2>
     <p>{{ latest.verdict }}</p>
+
+    {% set c = latest.confidence %}
+    {% if c and c.win_share is not none %}
+      {% set sure_cls = 'ok' if c.win_share >= c.sure_win_share else ('warn' if c.win_share >= c.min_win_share else 'bad') %}
+      <div class="sure {{ sure_cls }}">
+        <span class="sure-value">{{ (c.win_share * 100) | round | int }}%</span>
+        <span class="sure-text">
+          <strong>How sure:</strong> the new model had fewer false alarms in {{ (c.win_share * 100) | round | int }}% of {{ c.resamples }} re-checks (needs {{ (c.min_win_share * 100) | round | int }}%).
+          Change in false alarms: typically {{ '%+.1f' | format(c.diff_median) }} points; in 90% of re-checks between {{ '%+.1f' | format(c.diff_lo) }} and {{ '%+.1f' | format(c.diff_hi) }} (minus = fewer).
+        </span>
+      </div>
+    {% endif %}
+
     <p class="muted">Trained {{ latest.started_at.strftime('%b %d, %Y %H:%M') }} on {{ latest.n_train }} cases; checked on {{ latest.n_compare }} newer cases filed from {{ latest.compare_from }}.</p>
     {% set ch, cu = latest.challenger_metrics or {}, latest.champion_metrics %}
     <div class="table-wrap"><table class="compare">
       <thead><tr><th>Measure</th><th>Model in use<br><span class="muted">{{ latest.champion_version or 'none' }}</span></th><th>New model<br><span class="muted">{{ latest.challenger_version }}</span></th></tr></thead>
       <tbody>
-      {% for key, label, higher, fmt in (('recall', 'Recall at High (half B)', true, 'pct'), ('fpr_a', 'False alarms where the line was drawn (half A, decides the check)', false, 'pct'), ('fpr', 'False alarms (half B)', false, 'pct'), ('precision', 'Precision (half B)', true, 'pct'), ('auc', 'AUC (half B)', true, 'num'), ('line', 'High line', none, 'pct')) %}
+      {% for key, label, higher, fmt in (('recall', 'Recall at High (re-checks, middle value)', true, 'pct'), ('fpr', 'False alarms (re-checks, middle value)', false, 'pct'), ('precision', 'Precision (re-checks, middle value)', true, 'pct'), ('auc', 'AUC (all held-back cases)', true, 'num'), ('line', 'High line', none, 'pct')) %}
         {% set new, old = ch.get(key), (cu.get(key) if cu else none) %}
         {% set cls = '' %}
-        {% if higher is not none and new is not none and old is not none and (new - old) | abs > 0.0005 %}
+        {# Only differences of half a point (0.005 AUC) or more are colored; smaller ones are noise. #}
+        {% if higher is not none and new is not none and old is not none and (new - old) | abs >= 0.005 %}
           {% set cls = 'better' if (new > old) == higher else 'worse' %}
         {% endif %}
         <tr>
@@ -61,7 +75,7 @@
       {% endfor %}
       </tbody>
     </table></div>
-    <p class="muted"><span class="better">▲ green</span> = better than the model in use · <span class="worse">▼ red</span> = worse.</p>
+    <p class="muted"><span class="better">▲ green</span> = better than the model in use · <span class="worse">▼ red</span> = worse (by half a point or more). The middle value of the re-checks is shown, so one lucky or unlucky draw doesn't decide.</p>
     {% if st in ('pending', 'failed_check') %}
     <div class="decision">
       {% if st == 'pending' %}
