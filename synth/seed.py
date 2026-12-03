@@ -111,8 +111,10 @@ def apply_seed_intakes() -> None:
 def train_and_score() -> None:
     """Train the production base model, then score every open case."""
     from core.scoring_service import train_production_model
+    from core.training import record_initial
 
     model = train_production_model()
+    record_initial(model)  # first entry of the admin's training log
     val = model.metrics["validation_at_high"]
     print(
         f"  model {model.version}: trained on {model.n_train} closed cases; "

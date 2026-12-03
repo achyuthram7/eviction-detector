@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}Training log{% endblock %}
+{% block head %}{% if running %}<meta http-equiv="refresh" content="3">{% endif %}{% endblock %}
+{% block content %}
+<h1>Training log</h1>
+<p class="muted">Every model trained for this court: who started it, how it compared with the model in use, and what was decided. Model in use: <span class="pill model">{{ in_use or 'none' }}</span>.</p>
+{% set labels = {'initial': 'First model', 'training': 'Training…', 'pending': 'Awaiting approval', 'failed_check': 'Failed check', 'error': 'Error', 'approving': 'Switching…', 'approved': 'Approved', 'rejected': 'Rejected', 'superseded': 'Replaced'} %}
+<div class="table-wrap">
+<table class="training-log">
+  <thead><tr><th>Started</th><th>By</th><th>Result</th><th>New model</th><th>Trained on</th><th>Recall</th><th>False alarms</th><th>AUC</th><th>Compared with</th><th>Why</th><th>Decided</th></tr></thead>
+  <tbody>
+  {% for r in runs %}
+    {% set m = r.challenger_metrics or {} %}
+    <tr class="{{ 'in-use' if r.challenger_version == in_use and r.status in ('approved', 'initial') else '' }}">
+      <td>{{ r.started_at.strftime('%b %d, %Y %H:%M') }}</td>
+      <td>{{ names.get(r.user_id, 'system') }}</td>
+      <td><span class="pill st-{{ r.status }}">{{ labels.get(r.status, r.status) }}</span>{% if r.challenger_version == in_use and r.status in ('approved', 'initial') %} <span class="pill model">in use</span>{% endif %}</td>
+      <td>{{ r.challenger_version or '—' }}</td>
+      <td>{{ r.n_train or '—' }}</td>
+      <td>{% if m.recall is not none and m.recall is defined %}{{ '%.1f' | format(m.recall * 100) }}%{% else %}—{% endif %}</td>
+      <td>{% if m.fpr is not none and m.fpr is defined %}{{ '%.1f' | format(m.fpr * 100) }}%{% else %}—{% endif %}</td>
+      <td>{% if m.auc is not none and m.auc is defined %}{{ '%.3f' | format(m.auc) }}{% else %}—{% endif %}</td>
+      <td>{{ r.champion_version or '—' }}</td>
+      <td>{{ r.error or r.verdict or '' }}</td>
+      <td>{% if r.decided_at %}{{ r.decided_at.strftime('%b %d %H:%M') }}{% if r.decided_by %} · {{ names.get(r.decided_by) }}{% endif %}{% else %}—{% endif %}</td>
+    </tr>
+  {% else %}<tr><td colspan="11">No trainings recorded yet.</td></tr>{% endfor %}
+  </tbody>
+</table>
+</div>
+<p><a class="btn small" href="/admin/retrain">Retrain</a></p>
+{% endblock %}

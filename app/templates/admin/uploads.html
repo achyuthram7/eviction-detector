@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}Uploads{% endblock %}
+{% block content %}
+<h1>Data uploads</h1>
+<p class="muted">For the prototype, upload CSV files in the court export format every {{ every }} days. In a real court this data would arrive automatically every day from the case management system (Odyssey). Uploading the same file again changes nothing.</p>
+{% if error %}<p class="notice" role="alert">{{ error }}</p>{% endif %}
+<div class="grid two">
+  {% for u in uploads %}
+  <section class="panel upload-card {{ u.state }}">
+    <h2>{{ u.title }}</h2>
+    <p class="muted">
+      {% if u.kind == 'closed' %}Cases that have ended, each with its outcome. They are added to the history the model learns from. Nothing changes in the scores until you <a href="/admin/retrain">retrain</a> and approve a new model.
+      {% else %}Open cases to score with the model in use. They appear in the judge's call queue with their scores.{% endif %}
+    </p>
+    <p class="upload-state"><span class="dot {{ u.state }}"></span> {{ u.note }}{% if u.last %}<br><span class="muted">Last: {{ u.last.filename }} on {{ u.last.imported_at.strftime('%b %d, %Y %H:%M') }} · {{ u.last.inserted }} new, {{ u.last.updated }} updated, {{ u.last.rejected }} rejected</span>{% endif %}</p>
+    <form method="post" action="/admin/uploads/{{ u.kind }}" enctype="multipart/form-data" class="upload-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <label for="file-{{ u.kind }}">CSV file</label>
+      <input id="file-{{ u.kind }}" type="file" name="file" accept=".csv,text/csv" required>
+      <button class="btn primary" type="submit">Upload {{ 'closed' if u.kind == 'closed' else 'new' }} cases</button>
+    </form>
+  </section>
+  {% endfor %}
+</div>
+
+<details class="panel">
+  <summary>File format</summary>
+  <p>One row per case, with a header row. Required columns: <code>{{ required | join('</code>, <code>') | safe }}</code>.</p>
+  <p>All columns: <code>{{ columns | join(', ') }}</code>.</p>
+  <ul>
+    <li><strong>Closed cases</strong> need an outcome: <code>disposition_type</code> and <code>disposition_date</code>, or a final <code>latest_event</code> such as <code>dismissed</code> or <code>default_judgment</code>. Rows still open are rejected with the reason.</li>
+    <li><strong>New cases</strong> must still be open. Rows that already have an outcome are rejected with the reason.</li>
+    <li>A case number that already exists updates that case instead of adding a new one.</li>
+  </ul>
+</details>
+
+<h2>Recent uploads</h2>
+<div class="table-wrap">
+<table>
+  <thead><tr><th>When</th><th>Upload</th><th>File</th><th>Rows</th><th>New</th><th>Updated</th><th>Unchanged</th><th>Rejected</th></tr></thead>
+  <tbody>
+  {% for r in runs %}
+    <tr>
+      <td><a href="/admin/imports/{{ r.id }}">{{ r.imported_at.strftime('%b %d, %Y %H:%M') }}</a></td>
+      <td><span class="pill kind-{{ r.kind }}">{{ 'Closed' if r.kind == 'closed' else 'New' }}</span></td>
+      <td>{{ r.filename }}</td><td>{{ r.rows_total }}</td>
+      <td class="{{ 'up' if r.inserted else '' }}">{{ r.inserted }}</td><td>{{ r.updated }}</td><td>{{ r.unchanged }}</td>
+      <td class="{{ 'down' if r.rejected or r.file_error else '' }}">{{ r.rejected }}{% if r.file_error %} (file error){% endif %}</td>
+    </tr>
+  {% else %}<tr><td colspan="8">No uploads yet.</td></tr>{% endfor %}
+  </tbody>
+</table>
+</div>
+{% endblock %}

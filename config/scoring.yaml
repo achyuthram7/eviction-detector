@@ -15,6 +15,12 @@ tiers:
   recall_target: 0.95            # High threshold t_H: highest score keeping recall >= this
   medium_recall_target: 0.99     # Low threshold t_L: High+Medium keep recall >= this
 
+# Admin retraining (core/training.py): a challenger must raise fewer false alarms than the model
+# in use and still catch at least this share of settlements on the check cases (half B). Set a
+# little under the 95% target to allow for chance variation in a few hundred cases.
+retrain:
+  recall_floor: 0.92
+
 layer2:
   overlap:   {overlap: 0.8, bridgeable: 0.3, wide: -0.6, unknown: 0.0}
   goals:     {aligned: 0.5, partial: 0.1, conflict: -0.6, unknown: 0.0}

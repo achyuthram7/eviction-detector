@@ -89,12 +89,13 @@ that comparison as a list of problems to fix rather than as statistics.
   Each deploy rebuilds the demo data, so case numbers and links can change.
 - **Rely on the screenshots, not the website, for results.** The free hosting plan forgets
   submitted answers when the site sleeps (after 15 minutes without visitors) or restarts.
-- **Only the judge account can sign in at the moment.**
+- **The judge and admin accounts can sign in; the facilitator is paused.**
   - The judge can see tenant answers that matched a case, on that case's page, marked
     "Unverified".
-  - Landlord answers sent through "Find your case" always go to the staff review queue, and so do
-    tenant answers that didn't match. Only clerk, facilitator and admin accounts can open that
-    queue.
+  - Landlord answers sent through "Find your case", and tenant answers whose name didn't match,
+    are listed on the case page under "Answers sent through 'Find your case' that aren't on this
+    case". They don't count toward the score until staff attach them in the review queue, which
+    only the (paused) facilitator can open.
 - **Check whether testing needs approval.** If this is part of a course, ask whether the
   instructor or university needs to approve testing with people.
 

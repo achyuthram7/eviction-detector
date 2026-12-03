@@ -9,7 +9,7 @@
 - **What:** rank open Indiana small-claims eviction (EV) cases by how likely they are to resolve
   by agreement or dismissal around the first hearing, so court staff can **prioritize outreach**
   for diversion.
-- **Who:** court clerks and facilitators. Judges can view scores and reasons.
+- **Who:** court facilitators (currently paused). Judges can view scores and reasons; admins manage uploads and retraining.
 - **Advisory only:** the score sets call order. It does not determine eligibility, scheduling or
   any outcome, and every case receives the standard diversion offer.
 

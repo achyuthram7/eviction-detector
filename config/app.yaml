@@ -12,10 +12,11 @@ claim_cap: 10000
 # only: switch this off for anything else. DEMO_KEEP_DATES_CURRENT=false also turns it off.
 demo_keep_dates_current: true
 
-# Staff roles that can sign in. TEMPORARY (November 2026): judge only, while the judge view is
-# tested. To turn the other roles back on, list all four: [clerk, facilitator, judge, admin].
+# Staff roles that can sign in. The judge reviews cases; the admin uploads data and manages the
+# model. The facilitator is paused while the court-facing casework is on hold; to turn it back
+# on, list all three: [facilitator, judge, admin]. (The clerk role was removed.)
 # The ACTIVE_STAFF_ROLES environment variable (comma-separated) overrides this list.
-active_staff_roles: [judge]
+active_staff_roles: [judge, admin]
 
 # Restriction: a case is restricted when the feed sets confidential_flag or sealed_flag.
 # Conservative option (Q B2): also restrict on these events before the flag arrives,

@@ -1,8 +1,14 @@
-"""Admin pages: feed import + import report, audit log, policies, reports, users.
-Clerks may also import (they handle the daily file)."""
+"""Admin pages: the ML dashboard, the two data uploads, retraining with a champion-vs-challenger
+check and approval, the training log, plus the audit log and the evaluation reports.
+
+Admins manage the data and the model; they have no call queue or case pages. In a real court
+the uploads would be replaced by the automatic daily feed from the case management system.
+"""
 
 from __future__ import annotations
 
+from collections import Counter
+from datetime import timedelta
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
@@ -14,111 +20,250 @@ from sqlalchemy.orm import Session
 from app.auth import check_csrf, require_roles
 from app.deps import get_db
 from app.templating import render
-from core import demo_dates
+from core import clock, training
 from core.audit import log
-from core.constants import ADMIN, CLERK
-from core.importer import import_csv
-from core.models import (
-    AuditLog,
-    Case,
-    ImportRun,
-    LandlordPolicy,
-    Plaintiff,
-    ReconciliationFlag,
-    RetentionAggregate,
-    User,
-)
-from core.parties import ensure_portfolio_token
+from core.constants import ADMIN, HIGH, LOW, MEDIUM, NO_RESPONSE, TERMINAL_EVENTS
+from core.features import FEATURE_COLUMNS
+from core.importer import EXPORT_COLUMNS, REQUIRED_COLUMNS, import_csv
+from core.models import AuditLog, Case, CaseScore, ImportRun, ReconciliationFlag, TrainingRun, User
 from core.queue import can_see_restricted
+from core.scoring_service import load_model
 from core.settings import get_settings
-from core.tokens import policy_url
 
 router = APIRouter(prefix="/admin")
-IMPORTERS = (CLERK, ADMIN)
+admin_only = require_roles(ADMIN)
 MAX_UPLOAD = 20 * 1024 * 1024
-
-
+UPLOAD_EVERY_DAYS = 14  # the prototype's biweekly upload; a real court feeds data daily
+UPLOAD_KINDS = {
+    "closed": "Closed cases (for retraining)",
+    "new": "New cases (to score)",
+}
 BUSY_MESSAGE = (
-    "The database was busy, so nothing was imported. Wait a moment and import the file again."
+    "The database was busy, so nothing was imported. Wait a moment and upload the file again."
 )
+FEATURE_LABELS = {
+    "landlord_rate": "Landlord's track record",
+    "prior_filings_12m": "Prior filings (12 months)",
+    "plaintiff_attorney": "Landlord has a lawyer",
+    "defendant_count": "Number of tenants",
+    "log_amount": "Amount claimed (log $)",
+    "amount_unknown": "Amount unknown ($10,000 cap)",
+    "days_to_hearing": "Days to first hearing",
+}
 
 
-@router.get("/import")
-def import_page(
-    request: Request, user: User = Depends(require_roles(*IMPORTERS)), db: Session = Depends(get_db)
-):
-    return _render_import_page(request, db)
+def _status(value, ok, warn, higher_is_better=True) -> str:
+    """'ok' (green), 'warn' (amber) or 'bad' (red) for a metric against its targets."""
+    if value is None:
+        return "none"
+    if higher_is_better:
+        return "ok" if value >= ok else "warn" if value >= warn else "bad"
+    return "ok" if value <= ok else "warn" if value <= warn else "bad"
 
 
-def _render_import_page(request: Request, db: Session, *, error: str | None = None, status=200):
-    runs = db.scalars(select(ImportRun).order_by(ImportRun.id.desc()).limit(20)).all()
+@router.get("")
+@router.get("/")
+def admin_home(user: User = Depends(admin_only)):
+    return RedirectResponse("/admin/ml", status_code=303)
+
+
+# --- ML dashboard -----------------------------------------------------------------------------
+
+
+@router.get("/ml")
+def ml_dashboard(request: Request, user: User = Depends(admin_only), db: Session = Depends(get_db)):
+    model = load_model()
+    weights, metrics, run = [], None, None
+    if model is not None:
+        biggest = max((abs(c) for c in model.coef), default=1.0) or 1.0
+        for name, coef, mean, std in zip(
+            model.feature_names, model.coef, model.means, model.stds, strict=True
+        ):
+            label = FEATURE_LABELS.get(name) or (
+                f"Court {name.removeprefix('court_')} (vs {model.court_reference})"
+                if name.startswith("court_")
+                else name
+            )
+            weights.append(
+                {
+                    "label": label,
+                    "coef": coef,
+                    "mean": mean,
+                    "std": std,
+                    "width": round(abs(coef) / biggest * 50, 1),
+                    "is_court": name.startswith("court_"),
+                }
+            )
+        weights.sort(key=lambda w: -abs(w["coef"]))
+        run = db.scalar(
+            select(TrainingRun)
+            .where(
+                TrainingRun.challenger_version == model.version,
+                TrainingRun.status.in_(("approved", "initial")),
+            )
+            .order_by(TrainingRun.id.desc())
+        )
+        if run and run.challenger_metrics:
+            metrics = run.challenger_metrics
+        else:  # a model without a log entry: use the numbers saved with it
+            at = (model.metrics or {}).get("validation_at_high", {})
+            metrics = {**at, "auc": (model.metrics or {}).get("auc")}
+
+    tiles = []
+    if metrics:
+        base = model.base_rate if model else 0.5
+        tiles = [
+            {
+                "name": "Recall at High",
+                "value": metrics.get("recall"),
+                "status": _status(metrics.get("recall"), 0.95, 0.90),
+                "help": "Share of cases that settled that were placed in High. Target 95%.",
+            },
+            {
+                "name": "False alarm rate",
+                "value": metrics.get("fpr"),
+                "status": _status(metrics.get("fpr"), 0.60, 0.80, higher_is_better=False),
+                "help": "Share of cases that didn't settle but were still placed in High. "
+                "Lower is better.",
+            },
+            {
+                "name": "Precision",
+                "value": metrics.get("precision"),
+                "status": _status(metrics.get("precision"), base + 0.10, base),
+                "help": f"Share of High cases that settled (all cases: {base:.0%}).",
+            },
+            {
+                "name": "AUC",
+                "value": metrics.get("auc"),
+                "status": _status(metrics.get("auc"), 0.75, 0.65),
+                "help": "How well the model ranks cases (0.5 = coin flip, 1.0 = perfect).",
+                "plain": True,
+            },
+        ]
+
+    # How the open cases are spread across the bands and chances right now.
+    open_scores = db.scalars(
+        select(CaseScore)
+        .join(Case, Case.id == CaseScore.case_id)
+        .where(CaseScore.is_current.is_(True), Case.latest_event.not_in(TERMINAL_EVENTS))
+    ).all()
+    n_open = db.scalar(
+        select(func.count()).select_from(Case).where(Case.latest_event.not_in(TERMINAL_EVENTS))
+    )
+    bands = Counter(s.potential for s in open_scores)
+    band_rows = [
+        {"name": name, "count": bands.get(name, 0), "cls": cls}
+        for name, cls in ((HIGH, "high"), (MEDIUM, "medium"), (LOW, "low"), (NO_RESPONSE, "noresp"))
+    ]
+    buckets = [0] * 10
+    for s in open_scores:
+        buckets[min(int(s.final_prob * 10), 9)] += 1
+    top = max(buckets) or 1
+    histogram = [
+        {"label": f"{i * 10}–{i * 10 + 10}%", "count": n, "height": round(n / top * 100)}
+        for i, n in enumerate(buckets)
+    ]
+    versions = Counter(s.model_version for s in open_scores)
     return render(
         request,
-        "admin/import.html",
-        status_code=status,
-        runs=runs,
-        demo_files=_demo_files(),
-        error=error,
+        "admin/ml.html",
+        model=model,
+        run=run,
+        tiles=tiles,
+        weights=weights,
+        n_open=n_open,
+        n_scored=len(open_scores),
+        band_rows=band_rows,
+        histogram=histogram,
+        versions=versions,
+        mean_base=(sum(s.base_prob for s in open_scores) / len(open_scores))
+        if open_scores
+        else None,
+        mean_final=(sum(s.final_prob for s in open_scores) / len(open_scores))
+        if open_scores
+        else None,
+        layer2=get_settings().scoring["layer2"],
+        feature_count=len(FEATURE_COLUMNS),
     )
 
 
-def _demo_files() -> dict[str, Path]:
-    folder = get_settings().demo_dir
-    return {p.name: p for p in sorted(folder.glob("*.csv"))} if folder.exists() else {}
+# --- uploads ----------------------------------------------------------------------------------
 
 
-def _import_and_report(
-    request: Request, db: Session, user: User, source, filename: str, details: dict
-):
-    """Import in one transaction. If SQLite stays locked past the busy timeout, nothing is
-    saved and the clerk sees a retry message instead of a server error."""
-    try:
-        run = import_csv(db, source, filename=filename, user_id=user.id)
-        log(db, user, "import", details={"import_id": run.id, **details})
-        db.commit()
-    except OperationalError as exc:
-        if "locked" not in str(exc).lower():
-            raise
-        db.rollback()
-        return _render_import_page(request, db, error=BUSY_MESSAGE, status=503)
-    return RedirectResponse(f"/admin/imports/{run.id}", status_code=303)
+def _upload_state(db: Session) -> list[dict]:
+    today = clock.today()
+    out = []
+    for kind, title in UPLOAD_KINDS.items():
+        last = db.scalar(
+            select(ImportRun).where(ImportRun.kind == kind).order_by(ImportRun.id.desc())
+        )
+        if last is None:
+            state, note = "none", "No upload yet."
+        else:
+            age = (today - last.imported_at.date()).days
+            due = last.imported_at.date() + timedelta(days=UPLOAD_EVERY_DAYS)
+            if age <= UPLOAD_EVERY_DAYS:
+                state, note = "ok", f"Up to date. Next upload due {due:%b %d}."
+            else:
+                state, note = "warn", f"Due: the last upload was {age} days ago."
+        out.append({"kind": kind, "title": title, "last": last, "state": state, "note": note})
+    return out
 
 
-@router.post("/import/demo/{name}", dependencies=[Depends(check_csrf)])
-def import_demo_file(
+def _render_uploads(request: Request, db: Session, *, error: str | None = None, status=200):
+    runs = db.scalars(
+        select(ImportRun).where(ImportRun.kind.is_not(None)).order_by(ImportRun.id.desc()).limit(20)
+    ).all()
+    return render(
+        request,
+        "admin/uploads.html",
+        status_code=status,
+        uploads=_upload_state(db),
+        runs=runs,
+        kinds=UPLOAD_KINDS,
+        every=UPLOAD_EVERY_DAYS,
+        error=error,
+        required=REQUIRED_COLUMNS,
+        columns=EXPORT_COLUMNS,
+    )
+
+
+@router.get("/uploads")
+def uploads_page(request: Request, user: User = Depends(admin_only), db: Session = Depends(get_db)):
+    return _render_uploads(request, db)
+
+
+@router.post("/uploads/{kind}", dependencies=[Depends(check_csrf)])
+async def upload(
     request: Request,
-    name: str,
-    user: User = Depends(require_roles(*IMPORTERS)),
-    db: Session = Depends(get_db),
-):
-    """Import one of the server's own demo exports (data/demo/*.csv), matched to its seed."""
-    files = _demo_files()
-    if name not in files:
-        raise HTTPException(status_code=404, detail="Not found")
-    # The demo files keep the dates they were generated with; move them to match the database.
-    source = demo_dates.export_for_import(files[name]) if demo_dates.offset_days() else files[name]
-    return _import_and_report(request, db, user, source, name, {"file": name, "demo": True})
-
-
-@router.post("/import", dependencies=[Depends(check_csrf)])
-async def import_upload(
-    request: Request,
+    kind: str,
     file: UploadFile = File(...),
-    user: User = Depends(require_roles(*IMPORTERS)),
+    user: User = Depends(admin_only),
     db: Session = Depends(get_db),
 ):
+    if kind not in UPLOAD_KINDS:
+        raise HTTPException(status_code=404, detail="Not found")
     data = await file.read(MAX_UPLOAD + 1)
     if len(data) > MAX_UPLOAD:
         raise HTTPException(status_code=413, detail="File too large")
     filename = Path(file.filename or "upload.csv").name
-    return _import_and_report(request, db, user, data, filename, {"file": filename})
+    try:
+        run = import_csv(db, data, filename=filename, user_id=user.id, kind=kind)
+        log(db, user, "upload", details={"import_id": run.id, "file": filename, "kind": kind})
+        db.commit()
+    except OperationalError as exc:  # SQLite stayed locked past the busy timeout
+        if "locked" not in str(exc).lower():
+            raise
+        db.rollback()
+        return _render_uploads(request, db, error=BUSY_MESSAGE, status=503)
+    return RedirectResponse(f"/admin/imports/{run.id}", status_code=303)
 
 
 @router.get("/imports/{run_id}")
 def import_report(
     request: Request,
     run_id: int,
-    user: User = Depends(require_roles(*IMPORTERS)),
+    user: User = Depends(admin_only),
     db: Session = Depends(get_db),
 ):
     run = db.get(ImportRun, run_id)
@@ -138,10 +283,85 @@ def import_report(
         for f in flags
         if show_restricted or not cases.get(f.case_id).is_restricted
     ]
-    hidden = len(flags) - len(visible_flags)
     return render(
-        request, "admin/import_report.html", run=run, flags=visible_flags, hidden_flags=hidden
+        request,
+        "admin/import_report.html",
+        run=run,
+        flags=visible_flags,
+        hidden_flags=len(flags) - len(visible_flags),
+        kinds=UPLOAD_KINDS,
     )
+
+
+# --- retraining -------------------------------------------------------------------------------
+
+
+@router.get("/retrain")
+def retrain_page(request: Request, user: User = Depends(admin_only), db: Session = Depends(get_db)):
+    latest = db.scalar(
+        select(TrainingRun).where(TrainingRun.status != "initial").order_by(TrainingRun.id.desc())
+    )
+    closed_cases = db.scalar(
+        select(func.count()).select_from(Case).where(Case.latest_event.in_(TERMINAL_EVENTS))
+    )
+    return render(
+        request,
+        "admin/retrain.html",
+        model=load_model(),
+        latest=latest,
+        running=latest is not None and latest.status in training.RUNNING,
+        closed_cases=closed_cases,
+        uploads=_upload_state(db),
+        floor=get_settings().scoring.get("retrain", {}).get("recall_floor", 0.92),
+        target=get_settings().scoring["tiers"]["recall_target"],
+    )
+
+
+@router.post("/retrain", dependencies=[Depends(check_csrf)])
+def retrain_start(user: User = Depends(admin_only), db: Session = Depends(get_db)):
+    run_id = training.start_training(user.id)
+    log(db, user, "retrain_start", details={"run": run_id})
+    db.commit()
+    return RedirectResponse("/admin/retrain", status_code=303)
+
+
+@router.post("/retrain/{run_id}/approve", dependencies=[Depends(check_csrf)])
+def retrain_approve(run_id: int, user: User = Depends(admin_only), db: Session = Depends(get_db)):
+    started = training.start_approval(run_id, user.id)
+    if not started:
+        raise HTTPException(status_code=409, detail="This model can't be approved.")
+    log(db, user, "retrain_approve", details={"run": run_id})
+    db.commit()
+    return RedirectResponse("/admin/retrain", status_code=303)
+
+
+@router.post("/retrain/{run_id}/reject", dependencies=[Depends(check_csrf)])
+def retrain_reject(run_id: int, user: User = Depends(admin_only), db: Session = Depends(get_db)):
+    run = db.get(TrainingRun, run_id)
+    if run is None or run.status not in ("pending", "failed_check"):
+        raise HTTPException(status_code=409, detail="This model can't be rejected.")
+    training.reject(db, run, user.id)
+    log(db, user, "retrain_reject", details={"run": run_id})
+    db.commit()
+    return RedirectResponse("/admin/retrain", status_code=303)
+
+
+@router.get("/training-log")
+def training_log(request: Request, user: User = Depends(admin_only), db: Session = Depends(get_db)):
+    runs = db.scalars(select(TrainingRun).order_by(TrainingRun.id.desc()).limit(200)).all()
+    names = dict(db.execute(select(User.id, User.username)).all())
+    model = load_model()
+    return render(
+        request,
+        "admin/training_log.html",
+        runs=runs,
+        names=names,
+        in_use=model.version if model else None,
+        running=any(r.status in training.RUNNING for r in runs),
+    )
+
+
+# --- audit log and evaluation reports ---------------------------------------------------------
 
 
 @router.get("/audit")
@@ -149,7 +369,7 @@ def audit_log(
     request: Request,
     case_id: int | None = None,
     restricted: str | None = None,
-    user: User = Depends(require_roles(ADMIN)),
+    user: User = Depends(admin_only),
     db: Session = Depends(get_db),
 ):
     q = select(AuditLog).order_by(AuditLog.id.desc()).limit(500)
@@ -170,37 +390,15 @@ def audit_log(
     )
 
 
-@router.get("/policies")
-def policies(
-    request: Request, user: User = Depends(require_roles(ADMIN)), db: Session = Depends(get_db)
-):
-    counts = dict(
-        db.execute(select(Case.plaintiff_id, func.count(Case.id)).group_by(Case.plaintiff_id)).all()
-    )
-    plaintiffs = sorted(db.scalars(select(Plaintiff)), key=lambda p: -counts.get(p.plaintiff_id, 0))
-    for p in plaintiffs[:50]:
-        ensure_portfolio_token(db, p)
-    db.commit()
-    policies = {p.plaintiff_id: p for p in db.scalars(select(LandlordPolicy))}
-    rows = [
-        {
-            "plaintiff": p,
-            "cases": counts.get(p.plaintiff_id, 0),
-            "policy": policies.get(p.plaintiff_id),
-            "url": policy_url(p),
-        }
-        for p in plaintiffs[:50]
-    ]
-    return render(request, "admin/policies.html", rows=rows)
-
-
 @router.get("/reports")
 def reports(
     request: Request,
     name: str | None = None,
-    user: User = Depends(require_roles(ADMIN)),
+    user: User = Depends(admin_only),
     db: Session = Depends(get_db),
 ):
+    from core.models import RetentionAggregate
+
     folder = get_settings().reports_dir
     files = sorted(p.name for p in folder.glob("*.md")) if folder.exists() else []
     chosen = name if name in files else ("summary.md" if "summary.md" in files else None)
@@ -214,7 +412,7 @@ def reports(
 
 
 @router.get("/reports/file/{path:path}")
-def report_file(path: str, user: User = Depends(require_roles(ADMIN))):
+def report_file(path: str, user: User = Depends(admin_only)):
     folder = get_settings().reports_dir.resolve()
     target = (folder / path).resolve()
     if (
@@ -229,15 +427,3 @@ def report_file(path: str, user: User = Depends(require_roles(ADMIN))):
             "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'"
         )
     return response
-
-
-@router.get("/users")
-def users(
-    request: Request, user: User = Depends(require_roles(ADMIN)), db: Session = Depends(get_db)
-):
-    return render(request, "admin/users.html", users=db.scalars(select(User)).all())
-
-
-@router.get("")
-def admin_home():
-    return RedirectResponse("/admin/import", status_code=303)

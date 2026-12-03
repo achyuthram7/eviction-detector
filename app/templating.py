@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 from pathlib import Path
 
 from fastapi import Request
@@ -9,6 +10,7 @@ from fastapi.templating import Jinja2Templates
 
 from app.i18n import translator
 from core import constants
+from core.queue import SORTS
 from core.status import diversion_dates
 
 APP_DIR = Path(__file__).resolve().parent
@@ -25,6 +27,15 @@ def _pct(value) -> str:
     return "—" if value is None else f"{value:.0%}"
 
 
+def _asset_version() -> str:
+    """A fingerprint of the stylesheet and script, added to their links, so browsers fetch the
+    new files after a deploy instead of reusing an old cached copy."""
+    digest = hashlib.sha256()
+    for rel in ("static/css/app.css", "static/js/app.js"):
+        digest.update((APP_DIR / rel).read_bytes())
+    return digest.hexdigest()[:10]
+
+
 templates.env.filters["money"] = _money
 templates.env.filters["pct"] = _pct
 templates.env.globals.update(
@@ -33,7 +44,10 @@ templates.env.globals.update(
     STATUSES=constants.STATUSES,
     POTENTIALS=constants.POTENTIALS,
     PATHWAYS=constants.PATHWAYS,
+    CONFIDENCES=(constants.HIGH, constants.MEDIUM, constants.LOW),
+    SORTS=SORTS,
     diversion_dates=diversion_dates,
+    ASSET_VERSION=_asset_version(),
 )
 
 

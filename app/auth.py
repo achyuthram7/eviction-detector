@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 from app.deps import get_db
 from app.templating import render
 from core.audit import log
-from core.constants import ROLES
+from core.constants import ADMIN, ROLES
 from core.models import User
 from core.security import verify_password
 from core.settings import get_settings
@@ -108,12 +108,17 @@ def login_submit(
             paused_note=_paused_note(),
         )
     if not role_is_active(user.role):
+        message = (
+            f"The {user.role} account is paused for now."
+            if user.role in ROLES
+            else "This account has been removed."
+        )
         return render(
             request,
             "login.html",
             status_code=403,
             next=_safe_next(next),
-            error=f"The {user.role} account is paused while the judge view is tested.",
+            error=message,
             paused_note=_paused_note(),
         )
     request.session.clear()
@@ -121,7 +126,10 @@ def login_submit(
     request.session["csrf"] = secrets.token_urlsafe(16)
     log(db, user, "login")
     db.commit()
-    return RedirectResponse(_safe_next(next), status_code=303)
+    target = _safe_next(next)
+    if user.role == ADMIN and target == "/staff/queue":
+        target = "/admin/ml"  # admins manage the model; they have no call queue
+    return RedirectResponse(target, status_code=303)
 
 
 @router.post("/logout")

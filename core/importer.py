@@ -289,7 +289,10 @@ def import_csv(
     *,
     filename: str | None = None,
     user_id: int | None = None,
+    kind: str | None = None,
 ) -> ImportRun:
+    """Import an export file. kind="closed" accepts only cases with an outcome (for retraining)
+    and kind="new" only open cases (to score); other rows are rejected with the reason."""
     from core import pipeline  # local import: pipeline depends on modules that import us
 
     text, raw = _read_text(source)
@@ -301,6 +304,7 @@ def import_csv(
         file_sha256=hashlib.sha256(raw).hexdigest(),
         imported_at=now,
         user_id=user_id,
+        kind=kind,
     )
     session.add(run)
     session.flush()
@@ -342,6 +346,16 @@ def import_csv(
         if record is not None and number in seen:
             reasons = [f"duplicate case_number in this file (first seen on row {seen[number]})"]
             record = None
+        if record is not None and kind is not None:
+            closed = record["disposition_date"] is not None or record["latest_event"] in (
+                TERMINAL_EVENTS
+            )
+            if kind == "closed" and not closed:
+                reasons = ["this case is still open (no outcome): upload it as a new case"]
+                record = None
+            elif kind == "new" and closed:
+                reasons = ["this case already has an outcome: upload it as a closed case"]
+                record = None
         if record is None:
             session.add(
                 ImportRejection(

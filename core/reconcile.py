@@ -115,7 +115,7 @@ def reconcile_case(
                 case,
                 "restricted",
                 old_status,
-                "Case is now restricted (sealed/confidential): hidden from clerk and judge views.",
+                "Case is now restricted (sealed/confidential): hidden from judge views.",
             )
         )
     return flags

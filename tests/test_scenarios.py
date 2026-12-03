@@ -6,7 +6,7 @@ from datetime import date, datetime
 
 from sqlalchemy import select
 
-from core.constants import CLERK, FACILITATOR, IN_DIVERSION, JUDGE, TERMINAL_STATUSES
+from core.constants import FACILITATOR, IN_DIVERSION, JUDGE, TERMINAL_STATUSES
 from core.models import Case, FeedChange, ImportRejection
 from core.queue import call_list
 from core.status import diversion_dates
@@ -127,13 +127,12 @@ def test_diversion_stay_in_feed_status_in_diversion_with_30_60_dates(session):
     assert queued.diversion["check_30"] == date(2026, 4, 15)
 
 
-def test_case_sealed_in_feed_hidden_from_clerk_and_judge(session):
+def test_case_sealed_in_feed_hidden_from_the_judge(session):
     import_rows(session, [row(1), row(2)])
-    assert len(call_list(session, CLERK)) == 2
+    assert len(call_list(session, JUDGE)) == 2
     run = import_rows(session, [row(1, sealed_flag="true"), row(2)])
     assert run.newly_restricted == 1
-    for role in (CLERK, JUDGE):
-        assert [r.case.case_number for r in call_list(session, role)] == ["97K01-2603-EV-000002"]
+    assert [r.case.case_number for r in call_list(session, JUDGE)] == ["97K01-2603-EV-000002"]
     assert len(call_list(session, FACILITATOR)) == 2
 
 
@@ -374,14 +373,13 @@ def test_judge_views_case_sees_both_parties_answers_and_score_reasons(
     assert "Log contact attempt" not in page.text  # judges are read-only
 
 
-def test_case_sealed_in_feed_hidden_from_clerk_and_judge_views_after_import(session, client):
+def test_case_sealed_in_feed_hidden_from_judge_views_after_import(session, client):
     import_rows(session, [row(1), row(2)])
     sealed_id = _party(session, TENANT).case_id
-    for role in ("clerk", "judge"):
-        login(client, role)
-        assert "97K01-2603-EV-000001" in client.get("/staff/queue").text
+    login(client, "judge")
+    assert "97K01-2603-EV-000001" in client.get("/staff/queue").text
     import_rows(session, [row(1, sealed_flag="true"), row(2)])
-    for role in ("clerk", "judge"):
+    for role in ("judge",):
         login(client, role)
         queue = client.get("/staff/queue").text
         assert "97K01-2603-EV-000001" not in queue and "97K01-2603-EV-000002" in queue

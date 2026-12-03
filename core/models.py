@@ -73,9 +73,38 @@ class ImportRun(Base):
     newly_restricted: Mapped[int] = mapped_column(default=0)
     reconciliation_flags: Mapped[int] = mapped_column(default=0)
     file_error: Mapped[str | None] = mapped_column(Text)
+    # Admin uploads: "closed" (outcomes, for retraining) or "new" (open cases to score).
+    # None = the daily feed or the demo seed.
+    kind: Mapped[str | None] = mapped_column(String(10))
     rejections: Mapped[list[ImportRejection]] = relationship(
         back_populates="run", order_by="ImportRejection.row_number"
     )
+
+
+class TrainingRun(Base):
+    """One retraining: a challenger model trained on the closed cases, compared with the model
+    in use (the champion) on the same newest cases, then approved or rejected by an admin."""
+
+    __tablename__ = "training_runs"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    started_at: Mapped[datetime]
+    finished_at: Mapped[datetime | None]
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    # training -> pending (passed) | failed_check | error; pending -> approving -> approved,
+    # or rejected / superseded. "initial" = the model built with the demo data.
+    status: Mapped[str] = mapped_column(String(14))
+    champion_version: Mapped[str | None] = mapped_column(String(40))
+    challenger_version: Mapped[str | None] = mapped_column(String(40))
+    n_train: Mapped[int | None]
+    n_compare: Mapped[int | None]
+    compare_from: Mapped[date | None]
+    champion_metrics: Mapped[dict | None] = mapped_column(JSON)
+    challenger_metrics: Mapped[dict | None] = mapped_column(JSON)
+    passes: Mapped[bool | None]
+    verdict: Mapped[str | None] = mapped_column(Text)
+    decided_at: Mapped[datetime | None]
+    decided_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    error: Mapped[str | None] = mapped_column(Text)
 
 
 class ImportRejection(Base):

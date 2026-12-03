@@ -1,14 +1,14 @@
 {% extends "base.html" %}
 {% block title %}Import report{% endblock %}
 {% block content %}
-<p><a href="/admin/import">← Imports</a></p>
-<h1>Import report: {{ run.filename }}</h1>
+<p><a href="/admin/uploads">← Uploads</a></p>
+<h1>Upload report: {{ run.filename }} {% if run.kind %}<span class="pill kind-{{ run.kind }}">{{ kinds[run.kind] }}</span>{% endif %}</h1>
 <p class="muted">{{ run.imported_at.strftime('%Y-%m-%d %H:%M') }}{% if run.export_date %} · export dated {{ run.export_date }}{% endif %} · SHA-256 {{ run.file_sha256[:12] }}…</p>
 {% if run.file_error %}<p class="error" role="alert">{{ run.file_error }}</p>{% endif %}
 <div class="cards">
   <div class="card"><strong>{{ run.rows_total }}</strong> rows read</div>
-  <div class="card"><strong>{{ run.inserted }}</strong> new cases · <strong>{{ run.updated }}</strong> updated · <strong>{{ run.unchanged }}</strong> unchanged</div>
-  <div class="card"><strong>{{ run.rejected }}</strong> rejected</div>
+  <div class="card {{ 'ok' if run.inserted or run.updated else '' }}"><strong>{{ run.inserted }}</strong> new cases · <strong>{{ run.updated }}</strong> updated · <strong>{{ run.unchanged }}</strong> unchanged</div>
+  <div class="card {{ 'bad' if run.rejected else 'ok' }}"><strong>{{ run.rejected }}</strong> rejected</div>
   <div class="card"><strong>{{ run.newly_restricted }}</strong> newly restricted · <strong>{{ run.reconciliation_flags }}</strong> reconciliation flags</div>
 </div>
 
@@ -25,7 +25,7 @@
 <div class="table-wrap"><table>
   <thead><tr><th>Case</th><th>Kind</th><th>Before</th><th>Official event</th><th>Message</th></tr></thead>
   <tbody>{% for f, case in flags %}<tr>
-    <td>{% if case %}<a href="/staff/cases/{{ case.id }}">{{ case.case_number }}</a>{% endif %}</td>
+    <td>{% if case %}{{ case.case_number }}{% endif %}</td>
     <td>{{ f.kind.replace('_', ' ') }}</td><td>{{ f.working_status_before or '—' }}</td><td>{{ f.feed_event or '—' }}</td><td>{{ f.message }}</td>
   </tr>{% endfor %}</tbody>
 </table></div>

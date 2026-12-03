@@ -6,6 +6,8 @@ answers — never the other party's (hard rule 3).
 
 from __future__ import annotations
 
+import re
+
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import RedirectResponse
 from sqlalchemy.orm import Session
@@ -37,6 +39,7 @@ from core.intake import (
     unsure_answers,
 )
 from core.models import LandlordPolicy
+from core.settings import get_settings
 
 router = APIRouter()
 
@@ -222,6 +225,13 @@ async def find_submit(request: Request, db: Session = Depends(get_db)):
     for name, value in entered.items():
         if not value:
             parsed.errors[name] = "err_required"
+    # Format checks only. Whether a case or a name matches is never shown on this page
+    # (privacy: it would let anyone check whether a named person has an eviction case).
+    pattern = get_settings().app["case_number_regex"]
+    if entered["case_number"] and not re.match(pattern, entered["case_number"].upper()):
+        parsed.errors["case_number"] = "err_case_number_format"
+    if entered["last_name"] and not re.search(r"[^\W\d_]", entered["last_name"]):
+        parsed.errors["last_name"] = "err_last_name_format"
     if switching or not parsed.ok:
         t = translator(lang)
         return render(

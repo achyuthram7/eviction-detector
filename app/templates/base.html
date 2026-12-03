@@ -6,9 +6,10 @@
   <meta name="htmx-config" content='{"includeIndicatorStyles": false}'>
   <meta name="robots" content="noindex, nofollow">
   <title>{% block title %}Settlement Opportunity Detector{% endblock %} · Prototype</title>
-  <link rel="stylesheet" href="/static/css/app.css">
+  <link rel="stylesheet" href="/static/css/app.css?v={{ ASSET_VERSION }}">
+  {% block head %}{% endblock %}
   <script src="/static/js/htmx.min.js" defer></script>
-  <script src="/static/js/app.js" defer></script>
+  <script src="/static/js/app.js?v={{ ASSET_VERSION }}" defer></script>
 </head>
 <body{% if csrf_token %} hx-headers='{"X-CSRF-Token": "{{ csrf_token }}"}'{% endif %}>
   <div class="banner" role="note">

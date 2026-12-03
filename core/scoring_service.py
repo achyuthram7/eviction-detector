@@ -12,6 +12,7 @@ import math
 
 import numpy as np
 import pandas as pd
+from sklearn.metrics import roc_auc_score
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
@@ -130,8 +131,12 @@ def train_production_model(*, rescore: bool = True) -> BaseModel:
         "n_validation": int(n_val),
         "validation_from": str(val_start.date()),
         "validation_at_high": metrics_at(y_val, p_val, model.threshold_high),
+        "auc": float(roc_auc_score(y_val, p_val)) if len(set(y_val.tolist())) == 2 else None,
     }
     model.save(path)
+    from core.training import keep_version
+
+    keep_version(model)  # every trained model is kept (data/model/versions/)
     _model_cache.pop(str(path), None)
     if rescore:
         with session_scope() as session:

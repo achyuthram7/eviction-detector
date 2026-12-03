@@ -123,7 +123,7 @@ def apply_seed_payload(payload: dict) -> None:
             if matched is not None:
                 touched[matched.id] = matched
 
-        clerk = session.scalar(select(User).where(User.username == "clerk"))
+        caller = session.scalar(select(User).where(User.username == "facilitator"))
         for call in payload["call_logs"]:
             case = cases.get(call["case_number"])
             if case is None:
@@ -131,7 +131,7 @@ def apply_seed_payload(payload: dict) -> None:
             session.add(
                 CallLog(
                     case_id=case.id,
-                    user_id=clerk.id if clerk else None,
+                    user_id=caller.id if caller else None,
                     at=_dt(call["at"]),
                     channel=call["channel"],
                     outcome=call["outcome"],

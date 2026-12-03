@@ -69,7 +69,7 @@ evaluation exercises exactly the code the app runs. Ground truth lives in
 
 **Restricted cases** (`core/queue.py`)
 - `is_restricted = confidential_flag OR sealed_flag` (plus optional events in config).
-- Clerk and judge queries exclude restricted cases, and their URLs return 404 (logged as
+- Judge queries exclude restricted cases, and their URLs return 404 (logged as
   `view_denied`). Facilitators and admins see a *Restricted* badge.
 - Every case view is written to `audit_log` with a `restricted` flag.
 

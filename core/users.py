@@ -5,12 +5,11 @@ from __future__ import annotations
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from core.constants import ADMIN, CLERK, FACILITATOR, JUDGE
+from core.constants import ADMIN, FACILITATOR, JUDGE, ROLES
 from core.models import User
 from core.security import hash_password
 
 DEMO_USERS = (
-    ("clerk", "Demo Clerk", CLERK, "clerk-demo"),
     ("facilitator", "Demo Facilitator", FACILITATOR, "facilitator-demo"),
     ("judge", "Demo Judge", JUDGE, "judge-demo"),
     ("admin", "Demo Admin", ADMIN, "admin-demo"),
@@ -30,5 +29,8 @@ def create_demo_users(session: Session) -> list[User]:
             )
             session.add(user)
         users.append(user)
+    # Accounts for roles that no longer exist (the old clerk) are switched off.
+    for user in session.scalars(select(User).where(User.role.not_in(ROLES))):
+        user.active = False
     session.flush()
     return users

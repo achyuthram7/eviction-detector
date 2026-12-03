@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+{% block title %}ML dashboard{% endblock %}
+{% block content %}
+<h1>ML dashboard</h1>
+{% if not model %}
+<p class="notice">No model has been trained yet. Upload closed cases, then retrain.</p>
+{% else %}
+<section class="panel model-head">
+  <p>
+    Model in use <span class="pill model">{{ model.version }}</span>,
+    trained {{ model.trained_at[:16].replace('T', ' ') }} on <strong>{{ model.n_train }}</strong> closed cases.
+    {% if run and run.status == 'initial' %}First model, built with the demo data.{% elif run and run.decided_at %}Approved {{ run.decided_at.strftime('%b %d, %Y') }}.{% endif %}
+  </p>
+  <p class="actions"><a class="btn small" href="/admin/retrain">Retrain</a> <a class="btn small" href="/admin/uploads">Uploads</a> <a class="btn small" href="/admin/training-log">Training log</a></p>
+</section>
+
+<h2>How well the model in use performs</h2>
+<p class="muted">
+  Measured on {% if run and run.n_compare %}{{ run.n_compare }}{% else %}the newest{% endif %} closed cases it wasn't trained on{% if run and run.status == 'initial' %} (the same cases its High line was drawn on, so recall meets the target by design){% endif %}.
+  <span class="legend"><span class="dot ok"></span> on target · <span class="dot warn"></span> watch · <span class="dot bad"></span> below target</span>
+</p>
+<div class="tiles">
+  {% for tile in tiles %}
+  <div class="tile {{ tile.status }}">
+    <span class="tile-name">{{ tile.name }}</span>
+    <strong class="tile-value">{% if tile.value is none %}—{% elif tile.plain %}{{ '%.2f' | format(tile.value) }}{% else %}{{ '%.1f' | format(tile.value * 100) }}%{% endif %}</strong>
+    <span class="tile-flag"><span class="dot {{ tile.status }}"></span> {{ {'ok': 'On target', 'warn': 'Watch', 'bad': 'Below target', 'none': 'Not measured'}[tile.status] }}</span>
+    <span class="tile-help">{{ tile.help }}</span>
+  </div>
+  {% endfor %}
+</div>
+<p>Lines between the bands: <span class="pill high">High</span> from <strong>{{ '%.1f' | format(model.threshold_high * 100) }}%</strong>, <span class="pill medium">Medium</span> from <strong>{{ '%.1f' | format(model.threshold_low * 100) }}%</strong>, <span class="pill low">Low</span> below that.</p>
+
+<h2>Open cases right now</h2>
+<div class="grid two">
+  <section class="panel">
+    <h3>By band <span class="muted">({{ n_scored }} of {{ n_open }} open cases scored)</span></h3>
+    {% set most = (band_rows | map(attribute='count') | max) or 1 %}
+    {% for b in band_rows %}
+    <div class="hbar">
+      <span class="hbar-label"><span class="pill {{ b.cls }}">{{ b.name }}</span></span>
+      <svg class="hbar-track" viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true"><rect class="track" x="0" y="0" width="100" height="10" rx="2"/><rect class="fill {{ b.cls }}" x="0" y="0" width="{{ (b.count / most * 100) | round(1) }}" height="10" rx="2"/></svg>
+      <span class="hbar-val">{{ b.count }}</span>
+    </div>
+    {% endfor %}
+    {% if mean_final is not none %}<p class="muted">Average chance: {{ mean_base | pct }} from court facts alone, {{ mean_final | pct }} after the questionnaire answers.</p>{% endif %}
+    {% if versions | length > 1 %}<p class="notice">Open cases are scored by {{ versions | length }} different models: {% for v, n in versions.items() %}{{ v }} ({{ n }}){% if not loop.last %}, {% endif %}{% endfor %}.</p>{% endif %}
+  </section>
+  <section class="panel">
+    <h3>Chance of settling, all open cases</h3>
+    <svg class="hist" viewBox="0 0 300 140" role="img" aria-label="Histogram of open cases by chance of settling">
+      {% for h in histogram %}
+        {% set x = 2 + loop.index0 * 30 %}
+        <rect class="bar" x="{{ x }}" y="{{ 110 - h.height }}" width="26" height="{{ h.height }}" rx="2"><title>{{ h.label }}: {{ h.count }} cases</title></rect>
+        {% if h.count %}<text class="hist-n" x="{{ x + 13 }}" y="{{ 106 - h.height }}">{{ h.count }}</text>{% endif %}
+        <text class="hist-x" x="{{ x + 13 }}" y="124">{{ loop.index0 * 10 }}</text>
+      {% endfor %}
+      <text class="hist-x" x="150" y="138">chance of settling (%)</text>
+    </svg>
+  </section>
+</div>
+
+<h2>Learned weights (layer 1)</h2>
+<p class="muted">Learned from {{ model.n_train }} closed cases. Each weight is how far one standard deviation of that fact moves the score: <span class="up">green raises</span> the chance, <span class="down">red lowers</span> it. Court weights compare each court with {{ model.court_reference }}. Starting score (intercept): {{ '%+.3f' | format(model.intercept) }}.</p>
+<div class="table-wrap"><table class="weights">
+  <thead><tr><th>Fact</th><th>Weight</th><th class="wcol">Effect</th><th>Average</th><th>Std. dev.</th></tr></thead>
+  <tbody>
+  {% for w in weights %}
+    <tr>
+      <td>{{ w.label }}</td>
+      <td class="{{ 'up' if w.coef > 0.005 else 'down' if w.coef < -0.005 else 'same' }}">{{ '%+.3f' | format(w.coef) }}</td>
+      <td class="wcol"><svg class="wbar" viewBox="0 0 200 14" aria-hidden="true"><rect class="track" x="0" y="5" width="200" height="4" rx="2"/><line class="axis" x1="100" y1="0" x2="100" y2="14"/><rect class="{{ 'pos' if w.coef >= 0 else 'neg' }}" x="{{ 100 if w.coef >= 0 else 100 - w.width * 2 }}" y="2" width="{{ w.width * 2 }}" height="10" rx="2"/></svg></td>
+      <td>{{ '%.3f' | format(w.mean) }}</td>
+      <td>{{ '%.3f' | format(w.std) }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+
+<h2>Questionnaire points (layer 2, hand-set)</h2>
+<p class="muted">Added to the score when the parties answer. Set by hand in <code>config/scoring.yaml</code>, not learned; they need real answers and outcomes before they can be trained.</p>
+<div class="table-wrap"><table class="points">
+  <thead><tr><th>Rule</th><th>Answer</th><th>Points</th></tr></thead>
+  <tbody>
+  {% for group, label in (('overlap', 'Money: can the tenant pay the minimum?'), ('goals', 'Goals of both sides'), ('mediation', 'Willing to mediate')) %}
+    {% for key, pts in layer2[group].items() if key != 'unknown' %}
+    <tr><td>{% if loop.first %}{{ label }}{% endif %}</td><td>{{ key.replace('_', ' ') }}</td><td class="{{ 'up' if pts > 0 else 'down' if pts < 0 else 'same' }}">{{ '%+.1f' | format(pts) }}</td></tr>
+    {% endfor %}
+  {% endfor %}
+  <tr><td>Rental assistance applied for or pending</td><td></td><td class="up">{{ '%+.1f' | format(layer2.assistance_pending) }}</td></tr>
+  <tr><td>Landlord waives late or attorney fees</td><td></td><td class="up">{{ '%+.1f' | format(layer2.fee_waiver_offered) }}</td></tr>
+  <tr><td>Move-out extension for a tenant who wants to move</td><td></td><td class="up">{{ '%+.1f' | format(layer2.moveout_extension_matches_tenant) }}</td></tr>
+  <tr><td>Legal issue raised</td><td></td><td class="same">flag only</td></tr>
+  </tbody>
+</table></div>
+{% endif %}
+{% endblock %}

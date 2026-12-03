@@ -1,29 +1,27 @@
-# Demo script (5 minutes)
+# Demo script (presenter version)
 
-> Prototype — synthetic data only. Not legal advice.
+About 10 minutes. Synthetic data only; say so at the start.
 
-## Before you start
+**Setup**
 
-- Run `make demo`, or `docker compose up` and wait for "Uvicorn running".
-- To scan QR codes with a phone, set `PUBLIC_BASE_URL=http://<this-computer's-LAN-IP>:8000` before
-  seeding/starting, and make sure the phone is on the same Wi-Fi.
-- Open `data/demo/demo_cases.json` for the case numbers used below (they change with each seed).
-- Use two browser windows: one signed in as `clerk`, one as `facilitator`.
+- Use two browser windows: one signed in as `admin`, one as `judge`.
+- Have two CSV files ready in the court export format (see *Uploads → File format*): a few open
+  cases, and some closed cases with outcomes. Include one row of the wrong kind in each, to
+  show the rejection.
+- On Render's free plan the site forgets uploads and retraining after 15 quiet minutes, so run
+  the whole demo in one sitting.
 
-| Step | What to do | What to point out |
+| # | Do | Point out |
 |---|---|---|
-| 0 | Show the yellow banner on any page. | Synthetic data only; advisory only; the tool never writes to Odyssey. |
-| 1 | **clerk** → *Import feed* → **Import day1.csv** | Inserted / updated / **unchanged** counts. Importing the same file again changes nothing. Three rejected rows with reasons: bad case-number pattern, case type `SC` instead of `EV`, defendant count mismatch. |
-| 2 | Queue → search `day1_new_filing_for_qr_demo` → open it → scan the tenant QR code (or open the link). On the phone, toggle *Español*, then back. Answer, tick "Repairs", submit. | The disclosure is the first thing on the page: *"The judge and court staff can see your answers. The other party cannot."* About 3 minutes. The tenant sees only their own answers afterwards and can update them through the same link (no duplicate). |
-| 3 | Back in the clerk's queue, search the same case. | Tenant "Yes", potential and pathway, the **Legal-aid referral** flag beside the result (never instead of it), consent "Text", next action "Contact landlord". Open the case: 2–4 plain-language reasons. |
-| 4 | **clerk** → **Import day2.csv** | The continuance (new hearing date; the queue re-sorts), the dismissal (case leaves the call list), the diversion stay, the newly sealed case. Reconciliation table: cases staff were working that the feed has now decided. |
-| 5 | **facilitator** → open `diversion_agreement_candidate` → **Both agreed to diversion** | The Odyssey checklist and draft order with the 30- and 60-day dates, both marked DRAFT. Nothing is sent; the status becomes *In diversion* only when the feed shows the stay. Then search `day2_diversion_stay`: *In diversion*, check dates, **Restricted** badge. |
-| 6 | **clerk** → search `day2_newly_sealed` (tick *Show closed*) | Gone, and its URL returns 404. In the facilitator window it is still there with a Restricted badge; opening it appears in **admin → Audit log** (restricted views filter). |
-| 7 | Open `reports/summary.md` (or **admin → Reports**) | Recall held ≥ 0.95 on newer cases, the FPR learning curve and champion–challenger, expert agreement (simulated raters until real ones are added), median intake time. Every report carries the synthetic-data disclaimer. |
+| 1 | **admin → ML dashboard** | The model in use and when it was trained. Accuracy tiles in green / amber / red against their targets. The High and Medium lines. The spread of open cases across the bands. The learned weights (green raises, red lowers) and the hand-set questionnaire points. |
+| 2 | **admin → Uploads → New cases** | The upload report: new, updated, rejected. The closed row in this file is rejected with "upload it as a closed case". The new cases are scored at once. |
+| 3 | **judge → Call queue** | The uploaded cases with their potential, pathway and confidence. Filter by Potential or Confidence; sort by chance. |
+| 4 | **admin → Uploads → Closed cases** | More history for the model to learn from. Nothing changes in the scores until a new model is approved. |
+| 5 | **admin → Retrain → Retrain now** | The page refreshes while it trains. A green "Passed the check" card (Approve / Reject) or a red "Didn't pass" card, with the side-by-side numbers and what decided it. |
+| 6 | **Approve** (if it passed) | Every open case is re-scored. *Training log* shows the run, who approved it and which model is in use. |
+| 7 | **judge → open a case** | The chance now names the new model and its date; *Earlier scores* shows the previous chance and how much it changed. |
+| 8 | **Find your case** (no sign-in) | A badly formatted case number gets an error; a well-formed one always gets the same neutral thank-you, so the page never reveals whether a case exists. |
+| 9 | **admin → Reports** | Recall held at ≥ 0.95, the learning curve, expert agreement, median intake time. |
 
-## If something goes wrong
-
-- **"Not scored yet":** no model exists. Run `make seed`.
-- **Demo case numbers don't match:** the CSVs on the import page are generated with the database.
-  Use the **Import day1.csv / day2.csv** buttons rather than uploading old copies.
-- **To restart cleanly:** run `make demo` (local) or `docker compose down -v && docker compose up`.
+Close with the limits: synthetic data, hand-set questionnaire points, and that scores set call
+priority only, never eligibility.

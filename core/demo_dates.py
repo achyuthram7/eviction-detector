@@ -10,7 +10,8 @@ for real court data.
 - The demo export files (data/demo/*.csv, committed to the repo) are left as generated. When one
   is imported from the Import page, its dates are moved by the same number of days first.
 - How far the data has moved is kept in data/.demo_dates.json (not committed).
-- The audit log is not moved: it records when things really happened.
+- Logs of what really happened are not moved: the audit log, uploads (import runs), model
+  trainings and the score history keep their true dates.
 """
 
 from __future__ import annotations
@@ -30,7 +31,7 @@ from core import clock
 from core.db import get_engine, new_session
 from core.settings import get_settings
 
-NOT_MOVED = {"audit_log"}
+NOT_MOVED = {"audit_log", "import_runs", "training_runs", "case_scores"}
 _ISO = re.compile(r"^\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2}(:\d{2})?)?$")
 _lock = threading.Lock()
 _checked_on: date | None = None

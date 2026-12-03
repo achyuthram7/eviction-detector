@@ -154,3 +154,74 @@ tr:hover td { background: #fafbfc; }
 .checklist .choice { align-items: flex-start; gap: 0.4rem; }
 .checklist .choice input { margin-top: 0.3rem; }
 .inline-form-row { display: inline-block; margin: 0 0.5rem 0.5rem 0; }
+
+/* --- Admin: colored status feedback (green = on target, amber = watch, red = act) --- */
+.dot { display: inline-block; width: 0.7rem; height: 0.7rem; border-radius: 50%; background: var(--border); vertical-align: middle; }
+.dot.ok { background: var(--ok); }
+.dot.warn { background: var(--warn-border); }
+.dot.bad { background: var(--danger); }
+.legend { margin-left: 0.5rem; white-space: nowrap; }
+.tiles { display: grid; gap: 0.75rem; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); margin: 0.5rem 0 1rem; }
+.tile { background: var(--surface); border: 1px solid var(--border); border-left: 6px solid var(--border); border-radius: var(--radius); padding: 0.6rem 0.8rem; display: flex; flex-direction: column; gap: 0.15rem; }
+.tile.ok { border-left-color: var(--ok); background: #eef8f1; }
+.tile.warn { border-left-color: var(--warn-border); background: #fff8dc; }
+.tile.bad { border-left-color: var(--danger); background: #fdeeec; }
+.tile-name { font-size: 0.85rem; color: var(--muted); font-weight: 600; }
+.tile-value { font-size: 1.6rem; font-variant-numeric: tabular-nums; }
+.tile-flag { font-size: 0.85rem; font-weight: 600; }
+.tile-help { font-size: 0.8rem; color: var(--muted); }
+.up, .better { color: var(--ok); font-weight: 600; }
+.down, .worse { color: var(--danger); font-weight: 600; }
+.same { color: var(--muted); }
+td.better { background: #eef8f1; }
+td.worse { background: #fdeeec; }
+.pill.model { color: var(--accent); background: var(--accent-soft); border-color: var(--accent-soft); }
+.pill.kind-closed { color: #5b3e00; background: #fdf1d6; border-color: var(--warn-border); }
+.pill.kind-new { color: var(--accent); background: var(--accent-soft); }
+.pill.st-initial, .pill.st-approved { color: #fff; background: var(--ok); border-color: var(--ok); }
+.pill.st-pending { color: #5b3e00; background: var(--warn-bg); border-color: var(--warn-border); }
+.pill.st-failed_check, .pill.st-error { color: #fff; background: var(--danger); border-color: var(--danger); }
+.pill.st-rejected, .pill.st-superseded { color: var(--muted); }
+.pill.st-training, .pill.st-approving { color: #fff; background: var(--accent); border-color: var(--accent); }
+.status-card { border: 1px solid var(--border); border-left: 6px solid var(--low); border-radius: var(--radius); padding: 0.75rem 1rem; margin: 1rem 0; background: var(--surface); }
+.status-card.ok { border-left-color: var(--ok); background: #eef8f1; }
+.status-card.bad { border-left-color: var(--danger); background: #fdeeec; }
+.status-card.info { border-left-color: var(--accent); background: var(--accent-soft); }
+.status-card h2 { margin-top: 0.2rem; }
+.decision { display: flex; gap: 0.75rem; flex-wrap: wrap; margin-top: 0.75rem; }
+.btn.approve { background: var(--ok); border-color: var(--ok); color: #fff; }
+.btn.reject { color: var(--danger); border-color: var(--danger); }
+.btn[disabled] { opacity: 0.55; cursor: not-allowed; }
+.model-head p { margin: 0.3rem 0; }
+.upload-card { border-top: 5px solid var(--border); }
+.upload-card.ok { border-top-color: var(--ok); }
+.upload-card.warn { border-top-color: var(--warn-border); }
+.upload-card.none { border-top-color: var(--low); }
+.upload-form { display: grid; gap: 0.4rem; }
+.card.ok { border-left: 5px solid var(--ok); }
+.card.bad { border-left: 5px solid var(--danger); }
+.hbar { display: grid; grid-template-columns: 10rem 1fr 2.5rem; align-items: center; gap: 0.5rem; margin: 0.35rem 0; }
+.hbar-track { width: 100%; height: 0.9rem; }
+.hbar .track, .wbar .track { fill: #eef0f2; }
+.hbar .fill.high { fill: var(--high); }
+.hbar .fill.medium { fill: var(--medium); }
+.hbar .fill.low { fill: var(--low); }
+.hbar .fill.noresp { fill: var(--noresp); }
+.hbar-val { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+.hist { width: 100%; max-width: 32rem; height: auto; }
+.hist .bar { fill: var(--accent); }
+.hist-n, .hist-x { font-size: 9px; fill: var(--muted); text-anchor: middle; }
+.wbar { width: 200px; max-width: 100%; height: 14px; display: block; }
+.wbar .pos { fill: var(--ok); }
+.wbar .neg { fill: var(--danger); }
+.wbar .axis { stroke: var(--muted); stroke-width: 1; }
+table.weights td, table.compare td, table.points td, table.training-log td { font-variant-numeric: tabular-nums; }
+tr.in-use td { background: #eef8f1; }
+
+/* --- Judge case page: the model behind the chance, and earlier scores --- */
+.prob-now { font-size: 1.25rem; }
+.score-history { margin-top: 0.4rem; }
+.score-history summary { cursor: pointer; color: var(--accent); font-weight: 600; }
+.score-history table { margin-top: 0.4rem; font-size: 0.85rem; }
+.delta.up { color: var(--ok); }
+.delta.down { color: var(--danger); }

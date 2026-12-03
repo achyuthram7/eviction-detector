@@ -12,7 +12,7 @@
   {% else %}not set{% endif %}
   · Official event: <strong>{{ case.latest_event.replace('_', ' ') }}</strong>{% if case.latest_event_date %} ({{ case.latest_event_date }}){% endif %}
 </p>
-{% if case.is_restricted %}<p class="notice">Restricted: the feed marks this case confidential or sealed. Hidden from clerk and judge views. This view was written to the audit log.</p>{% endif %}
+{% if case.is_restricted %}<p class="notice">Restricted: the feed marks this case confidential or sealed. Hidden from judge views. This view was written to the audit log.</p>{% endif %}
 
 <div class="grid three">
   <section class="panel" aria-labelledby="score-h">
@@ -22,7 +22,31 @@
       <dl class="kv">
         <dt>Pathway</dt><dd>{{ score.pathway }}</dd>
         <dt>Confidence</dt><dd>{{ score.confidence }}</dd>
-        <dt>Probability</dt><dd>{{ score.final_prob | pct }} <span class="muted">(base {{ score.base_prob | pct }}, base tier {{ score.base_tier }})</span></dd>
+        <dt>Probability</dt><dd>
+          <strong class="prob-now">{{ score.final_prob | pct }}</strong>
+          <span class="pill model" title="The model that produced this chance">model {{ score.model_version }} · {{ score.computed_at.strftime('%b %d, %Y') }}</span>
+          <span class="muted">(base {{ score.base_prob | pct }}, base tier {{ score.base_tier }})</span>
+          {% if score_history %}
+          <details class="score-history">
+            <summary>Earlier scores ({{ score_history | length }})</summary>
+            <table>
+              <thead><tr><th>Date</th><th>Chance then</th><th>Now vs. then</th><th>Potential then</th><th>Model</th></tr></thead>
+              <tbody>
+              {% for s in score_history %}
+                {% set diff = (score.final_prob - s.final_prob) * 100 %}
+                <tr>
+                  <td>{{ s.computed_at.strftime('%b %d, %Y %H:%M') }}</td>
+                  <td>{{ s.final_prob | pct }}</td>
+                  <td class="delta {{ 'up' if diff >= 0.5 else 'down' if diff <= -0.5 else 'same' }}">{% if diff >= 0.5 %}▲ {{ '%.0f' | format(diff) }} pts{% elif diff <= -0.5 %}▼ {{ '%.0f' | format(-diff) }} pts{% else %}same{% endif %}</td>
+                  <td>{{ m.potential_pill(s.potential) }}</td>
+                  <td>{{ s.model_version }}</td>
+                </tr>
+              {% endfor %}
+              </tbody>
+            </table>
+          </details>
+          {% endif %}
+        </dd>
         {% if score.overlap_class and score.overlap_class != 'unknown' %}<dt>Money overlap</dt><dd>{{ score.overlap_class }}
           {% set ov = score.features.get('detail', {}).get('overlap', {}) %}{% if ov.get('capacity') is not none %}<span class="muted"> — tenant can cover {{ ov.capacity | money }} vs landlord minimum {{ ov.minimum | money }}</span>{% endif %}</dd>{% endif %}
       </dl>

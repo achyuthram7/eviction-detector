@@ -1,9 +1,10 @@
 """Staff dashboard: call queue, case page, call log, status actions, diversion checklist,
 party links (QR + letter) and the fallback review queue.
 
-Restricted (confidential/sealed) cases are hidden from clerks and judges at the query level
-and their URLs return 404; facilitators and admins see them with a badge. Every case view is
-written to the audit log.
+Restricted (confidential/sealed) cases are hidden from judges at the query level and their
+URLs return 404; facilitators see them with a badge. Admins have no call queue or case pages:
+they manage the uploads and the model (app/routes/admin.py). Every case view is written to the
+audit log.
 """
 
 from __future__ import annotations
@@ -24,7 +25,7 @@ from core import clock, pipeline
 from core.audit import log
 from core.constants import (
     ADMIN,
-    CLERK,
+    CASE_VIEWERS,
     FACILITATOR,
     IN_DIVERSION,
     INVITED,
@@ -49,13 +50,13 @@ from core.models import (
     TenantResponse,
     User,
 )
-from core.queue import call_list, can_see_restricted, get_visible_case
+from core.queue import SORTS, call_list, can_see_restricted, get_visible_case
 from core.status import diversion_dates, refresh_status
 from core.tokens import party_url, qr_png
 
 router = APIRouter(prefix="/staff")
 
-WORKERS = (CLERK, FACILITATOR, ADMIN)  # judges are read-only
+WORKERS = (FACILITATOR,)  # judges are read-only; admins manage the model, not cases
 CHANNELS = ("phone", "text", "mail", "email", "in_person")
 OUTCOMES = ("reached", "voicemail", "no_answer", "wrong_number", "declined", "scheduled")
 STAFF_ACTIONS = {
@@ -86,27 +87,38 @@ def queue(
     request: Request,
     status: str | None = None,
     potential: str | None = None,
+    confidence: str | None = None,
     pathway: str | None = None,
+    sort: str | None = None,
     show_closed: str | None = None,
     q: str | None = None,
     user: User = Depends(current_user),
     db: Session = Depends(get_db),
 ):
+    if user.role == ADMIN:
+        return RedirectResponse("/admin/ml", status_code=303)  # admins have no call queue
+    if user.role not in CASE_VIEWERS:
+        raise HTTPException(status_code=403, detail="Your role cannot do this.")
+    sort = sort if sort in SORTS else "hearing"
     rows = call_list(
         db,
         user.role,
         status=status or None,
         potential=potential or None,
+        confidence=confidence or None,
         pathway=pathway or None,
         show_closed=bool(show_closed),
         search=q or None,
+        sort=sort,
     )
     ctx = dict(
         rows=rows,
         filters={
             "status": status or "",
             "potential": potential or "",
+            "confidence": confidence or "",
             "pathway": pathway or "",
+            "sort": sort,
             "show_closed": bool(show_closed),
             "q": q or "",
         },
@@ -129,6 +141,14 @@ def _case_context(db: Session, case: Case, user: User) -> dict:
     score = db.scalar(
         select(CaseScore).where(CaseScore.case_id == case.id, CaseScore.is_current.is_(True))
     )
+    # Earlier scores, newest first: each re-score (new answers, an approved model) keeps the
+    # previous one, so the judge can see how the chance changed and with which model.
+    score_history = db.scalars(
+        select(CaseScore)
+        .where(CaseScore.case_id == case.id, CaseScore.is_current.is_(False))
+        .order_by(CaseScore.computed_at.desc(), CaseScore.id.desc())
+        .limit(25)
+    ).all()
     history = db.scalars(
         select(StatusHistory).where(StatusHistory.case_id == case.id).order_by(StatusHistory.at)
     ).all()
@@ -167,6 +187,7 @@ def _case_context(db: Session, case: Case, user: User) -> dict:
             for item in pending_submissions(db, case)
         ],
         score=score,
+        score_history=score_history,
         history=history,
         changes=changes,
         flags=flags,
@@ -189,7 +210,7 @@ def _case_context(db: Session, case: Case, user: User) -> dict:
 def case_page(
     request: Request,
     case_id: int,
-    user: User = Depends(current_user),
+    user: User = Depends(require_roles(*CASE_VIEWERS)),
     db: Session = Depends(get_db),
 ):
     case = _case_or_404(db, case_id, user)

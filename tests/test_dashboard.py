@@ -34,10 +34,10 @@ def test_paused_roles_cannot_sign_in(client, monkeypatch):
     passwords = {u: p for u, _d, _r, p in DEMO_USERS}
     page = client.get("/login").text
     assert "Testing mode: only judge sign-in is turned on." in page
-    for name in ("clerk", "facilitator", "admin"):
+    for name in ("facilitator", "admin"):
         resp = client.post("/login", data={"username": name, "password": passwords[name]})
         assert resp.status_code == 403 and "paused" in resp.text, name
-    resp = client.post("/login", data={"username": "clerk", "password": "wrong"})
+    resp = client.post("/login", data={"username": "admin", "password": "wrong"})
     assert resp.status_code == 401  # a wrong password never reveals the pause
     resp = client.post("/login", data={"username": "judge", "password": passwords["judge"]})
     assert resp.status_code == 200 and "Demo Judge" in resp.text
@@ -60,20 +60,39 @@ def test_active_roles_come_from_app_config_when_no_override(monkeypatch):
     monkeypatch.delenv("ACTIVE_STAFF_ROLES", raising=False)
     reset_settings()
     configured = load_yaml("app.yaml").get("active_staff_roles")
-    expected = set(configured) if configured else {"clerk", "facilitator", "judge", "admin"}
+    expected = set(configured) if configured else {"facilitator", "judge", "admin"}
     assert get_settings().active_staff_roles == expected
 
 
 def test_wrong_password_rejected(client):
-    login(client, "clerk")  # creates the demo users
+    login(client, "judge")  # creates the demo users
     client.post("/logout")
-    resp = client.post("/login", data={"username": "clerk", "password": "nope"})
+    resp = client.post("/login", data={"username": "judge", "password": "nope"})
     assert resp.status_code == 401
+
+
+def test_clerk_role_is_removed(session, client):
+    """The clerk role was removed: no demo account, and an old clerk account can't sign in."""
+    from core.constants import ROLES
+    from core.models import User
+    from core.security import hash_password
+    from core.users import DEMO_USERS, create_demo_users
+
+    assert "clerk" not in ROLES and all(u[2] != "clerk" for u in DEMO_USERS)
+    old = User(username="clerk", display_name="Old", role="clerk", password_hash=hash_password("x"))
+    session.add(old)
+    session.commit()
+    resp = client.post("/login", data={"username": "clerk", "password": "x"})
+    assert resp.status_code == 403 and "This account has been removed." in resp.text
+    create_demo_users(session)
+    session.commit()
+    session.expire_all()
+    assert session.scalar(select(User).where(User.username == "clerk")).active is False
 
 
 def test_csrf_required_for_staff_posts(session, client):
     import_rows(session, [row(1)])
-    login(client, "clerk")
+    login(client, "facilitator")
     resp = client.post(f"/staff/cases/{_case(session).id}/status", data={"action": "referred"})
     assert resp.status_code == 403
 
@@ -90,7 +109,7 @@ def test_judge_cannot_change_anything(session, client):
 
 def test_call_log_records_attempt_and_marks_invited(session, client):
     import_rows(session, [row(1)])
-    csrf = login(client, "clerk")
+    csrf = login(client, "facilitator")
     case = _case(session)
     resp = client.post(
         f"/staff/cases/{case.id}/calls",
@@ -158,15 +177,17 @@ def test_unconfirmed_diversion_is_flagged_on_import(session):
     assert session.scalar(select(ReconciliationFlag)).kind == "diversion_unconfirmed"
 
 
-def test_web_import_shows_rejections(session, client):
-    csrf = login(client, "clerk")
+def test_web_upload_shows_rejections(session, client):
+    csrf = login(client, "admin")
     data = csv_bytes([row(1), row(2, case_type="SC")])
     resp = client.post(
-        "/admin/import", data={"csrf_token": csrf}, files={"file": ("day.csv", data, "text/csv")}
+        "/admin/uploads/new",
+        data={"csrf_token": csrf},
+        files={"file": ("day.csv", data, "text/csv")},
     )
     assert resp.status_code == 200
     assert "case_type is &#39;SC&#39;, expected &#39;EV&#39;" in resp.text
-    assert session.scalar(select(AuditLog).where(AuditLog.action == "import")) is not None
+    assert session.scalar(select(AuditLog).where(AuditLog.action == "upload")) is not None
 
 
 def test_review_queue_attach_verifies_submission(session, client):
@@ -180,7 +201,7 @@ def test_review_queue_attach_verifies_submission(session, client):
             "last_name": "Nobody",
         },
     )
-    csrf = login(client, "clerk")
+    csrf = login(client, "facilitator")
     sub = session.scalar(select(FallbackSubmission))
     assert "Nobody" in client.get("/staff/review").text
     party = next(p for p in _case(session).parties if p.role == TENANT)
@@ -195,7 +216,7 @@ def test_review_queue_attach_verifies_submission(session, client):
 
 def test_qr_and_letter(session, client):
     import_rows(session, [row(1)])
-    login(client, "clerk")
+    login(client, "facilitator")
     party = next(p for p in _case(session).parties if p.role == TENANT)
     png = client.get(f"/staff/parties/{party.id}/qr.png")
     assert png.status_code == 200 and png.headers["content-type"] == "image/png"
@@ -208,7 +229,7 @@ def test_continuance_resorts_queue_in_web_view(session, client):
         session,
         [row(1, hearing_datetime="2026-03-18T09:00"), row(2, hearing_datetime="2026-03-20T09:00")],
     )
-    login(client, "clerk")
+    login(client, "judge")
     text = client.get("/staff/queue").text
     assert text.index("EV-000001") < text.index("EV-000002")
     import_rows(
@@ -226,28 +247,31 @@ def test_admin_pages_render_and_are_admin_only(session, client):
     import_rows(session, [row(1)])
     login(client, "admin")
     for url in (
-        "/admin/import",
+        "/admin/ml",
+        "/admin/uploads",
+        "/admin/retrain",
+        "/admin/training-log",
         "/admin/audit",
-        "/admin/policies",
         "/admin/reports",
-        "/admin/users",
-        "/staff/review",
     ):
         assert client.get(url).status_code == 200, url
-    login(client, "clerk")
-    assert client.get("/admin/audit").status_code == 403
+    for gone in ("/admin/import", "/admin/policies", "/admin/users"):
+        assert client.get(gone).status_code == 404, gone
+    for role in ("facilitator", "judge"):
+        login(client, role)
+        assert client.get("/admin/ml").status_code == 403, role
 
 
 def test_denied_restricted_view_is_logged(session, client):
     import_rows(session, [row(1, sealed_flag="true")])
-    login(client, "clerk")
+    login(client, "judge")
     assert client.get(f"/staff/cases/{_case(session).id}").status_code == 404
     assert session.scalar(select(AuditLog).where(AuditLog.action == "view_denied")) is not None
 
 
 def test_queue_filter_returns_htmx_partial(session, client):
     import_rows(session, [row(1), row(2)])
-    login(client, "clerk")
+    login(client, "judge")
     case = _case(session, 2)
     case.invited_at = datetime(2026, 3, 10, 10, 0)
     refresh_status(session, case, source="staff")
@@ -256,20 +280,16 @@ def test_queue_filter_returns_htmx_partial(session, client):
     assert "EV-000002" in text and "EV-000001" not in text and "<html" not in text
 
 
-def test_import_demo_file_button(session, client):
+def test_no_demo_files_on_the_upload_page(session, client):
     from core.settings import get_settings
-    from tests.factories import csv_bytes
 
     demo = get_settings().demo_dir
     demo.mkdir(parents=True, exist_ok=True)
     (demo / "day1.csv").write_bytes(csv_bytes([row(1), row(2)]))
-    csrf = login(client, "clerk")
-    assert "Import day1.csv" in client.get("/admin/import").text
+    csrf = login(client, "admin")
+    assert "day1.csv" not in client.get("/admin/uploads").text
     resp = client.post("/admin/import/demo/day1.csv", data={"csrf_token": csrf})
-    assert resp.status_code == 200 and "2</strong> new cases" in resp.text
-    assert (
-        client.post("/admin/import/demo/..%2Fapp.db", data={"csrf_token": csrf}).status_code == 404
-    )
+    assert resp.status_code == 404
 
 
 def test_sqlite_waits_for_locks_30_seconds_by_default(monkeypatch):
@@ -285,7 +305,7 @@ def test_sqlite_waits_for_locks_30_seconds_by_default(monkeypatch):
 
 def test_import_while_database_locked_shows_retry_message(client, monkeypatch):
     """Live-site failure: another connection held SQLite's write lock past the timeout and the
-    import crashed with a 500. Now nothing is saved and the clerk is told to try again."""
+    import crashed with a 500. Now nothing is saved and the admin is told to try again."""
     import sqlite3
 
     from sqlalchemy import func
@@ -294,10 +314,8 @@ def test_import_while_database_locked_shows_retry_message(client, monkeypatch):
     from core.models import ImportRun
     from core.settings import get_settings, reset_settings
 
-    demo = get_settings().demo_dir
-    demo.mkdir(parents=True, exist_ok=True)
-    (demo / "day1.csv").write_bytes(csv_bytes([row(1), row(2)]))
-    csrf = login(client, "clerk")
+    data = csv_bytes([row(1), row(2)])
+    csrf = login(client, "admin")
     monkeypatch.setenv("SQLITE_BUSY_TIMEOUT", "0.2")
     reset_settings()
     reset_engine()
@@ -305,7 +323,11 @@ def test_import_while_database_locked_shows_retry_message(client, monkeypatch):
     blocker = sqlite3.connect(get_settings().database_url.removeprefix("sqlite:///"))
     blocker.execute("BEGIN IMMEDIATE")  # hold the write lock
     try:
-        resp = client.post("/admin/import/demo/day1.csv", data={"csrf_token": csrf})
+        resp = client.post(
+            "/admin/uploads/new",
+            data={"csrf_token": csrf},
+            files={"file": ("day1.csv", data, "text/csv")},
+        )
     finally:
         blocker.rollback()
         blocker.close()
@@ -314,5 +336,9 @@ def test_import_while_database_locked_shows_retry_message(client, monkeypatch):
     with new_session() as s:
         assert s.scalar(select(func.count()).select_from(ImportRun)) == 0
 
-    resp = client.post("/admin/import/demo/day1.csv", data={"csrf_token": csrf})
+    resp = client.post(
+        "/admin/uploads/new",
+        data={"csrf_token": csrf},
+        files={"file": ("day1.csv", data, "text/csv")},
+    )
     assert resp.status_code == 200 and "2</strong> new cases" in resp.text

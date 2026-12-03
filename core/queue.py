@@ -202,15 +202,27 @@ def sort_key(row: QueueRow):
     )
 
 
+# Ways the judge can order the call queue (the queue page's "Sort by" list).
+SORTS = {
+    "hearing": "Hearing date (soonest first)",
+    "potential": "Potential (High first)",
+    "confidence": "Confidence (High first)",
+    "chance": "Chance of settling (highest first)",
+}
+CONFIDENCE_ORDER = {HIGH: 0, MEDIUM: 1, LOW: 2}
+
+
 def call_list(
     session: Session,
     role: str,
     *,
     status: str | None = None,
     potential: str | None = None,
+    confidence: str | None = None,
     pathway: str | None = None,
     show_closed: bool = False,
     search: str | None = None,
+    sort: str = "hearing",
 ) -> list[QueueRow]:
     q = visible_case_query(role).options(selectinload(Case.parties))
     if not show_closed:
@@ -223,9 +235,17 @@ def call_list(
     rows = build_rows(session, cases)
     if potential:
         rows = [r for r in rows if r.potential == potential]
+    if confidence:
+        rows = [r for r in rows if r.confidence == confidence]
     if pathway:
         rows = [r for r in rows if r.pathway == pathway]
-    rows.sort(key=sort_key)
+    rows.sort(key=sort_key)  # hearing date first; the other orders below keep it as tie-break
+    if sort == "potential":
+        rows.sort(key=lambda r: (POTENTIAL_ORDER.get(r.potential or "", 9), -(r.final_prob or 0)))
+    elif sort == "confidence":
+        rows.sort(key=lambda r: (CONFIDENCE_ORDER.get(r.confidence or "", 9), -(r.final_prob or 0)))
+    elif sort == "chance":
+        rows.sort(key=lambda r: -(r.final_prob if r.final_prob is not None else -1))
     return rows
 
 

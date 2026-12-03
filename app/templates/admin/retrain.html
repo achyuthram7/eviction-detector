@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+{% block title %}Retrain{% endblock %}
+{% block head %}{% if running %}<meta http-equiv="refresh" content="3">{% endif %}{% endblock %}
+{% block content %}
+<h1>Retrain the model</h1>
+<section class="panel">
+  <p>
+    Model in use: {% if model %}<span class="pill model">{{ model.version }}</span>, trained on {{ model.n_train }} closed cases.{% else %}none yet.{% endif %}
+    The database now holds <strong>{{ closed_cases }}</strong> closed cases.
+  </p>
+  <p class="upload-state"><span class="dot {{ uploads[0].state }}"></span> Closed-case uploads: {{ uploads[0].note }}</p>
+  <form method="post" action="/admin/retrain" class="inline-form-row">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <button class="btn primary" type="submit"{% if running %} disabled{% endif %}>{% if running %}Working…{% else %}Retrain now{% endif %}</button>
+  </form>
+  <details>
+    <summary>How the check works</summary>
+    <ol>
+      <li>A new model (the <strong>challenger</strong>) learns its weights from all closed cases except the newest 20%, which are held back.</li>
+      <li>The held-back cases are split in two halves. On half A, each model's High line is redrawn to catch {{ (target * 100) | round | int }}% of settlements.</li>
+      <li>The challenger <strong>passes</strong> if it raises fewer false alarms than the model in use on half A (ties go to the higher AUC), and still catches at least {{ (floor * 100) | round | int }}% of settlements on half B.</li>
+      <li>You decide: <strong>Approve</strong> switches to the new model and re-scores every open case (earlier scores are kept), or <strong>Reject</strong> keeps the model in use.</li>
+    </ol>
+  </details>
+</section>
+
+{% if latest %}
+  {% set st = latest.status %}
+  {% if st == 'training' %}
+  <section class="status-card info" role="status"><h2>⏳ Training a new model…</h2><p>This usually takes under a minute. This page refreshes itself.</p></section>
+  {% elif st == 'approving' %}
+  <section class="status-card info" role="status"><h2>⏳ Switching to the new model and re-scoring open cases…</h2><p>This page refreshes itself.</p></section>
+  {% elif st == 'error' %}
+  <section class="status-card bad" role="alert"><h2>✗ Something went wrong</h2><p>{{ latest.error }}</p></section>
+  {% else %}
+  <section class="status-card {{ {'pending': 'ok', 'approved': 'ok', 'failed_check': 'bad', 'rejected': 'neutral', 'superseded': 'neutral'}.get(st, 'neutral') }}">
+    <h2>
+      {% if st == 'pending' %}✓ Passed the check: waiting for your approval
+      {% elif st == 'approved' %}✓ Approved {{ latest.decided_at.strftime('%b %d, %Y %H:%M') }}: this model is in use
+      {% elif st == 'failed_check' %}✗ Didn't pass the check
+      {% elif st == 'rejected' %}Rejected {{ latest.decided_at.strftime('%b %d, %Y %H:%M') }}
+      {% else %}Replaced by a newer training{% endif %}
+    </h2>
+    <p>{{ latest.verdict }}</p>
+    <p class="muted">Trained {{ latest.started_at.strftime('%b %d, %Y %H:%M') }} on {{ latest.n_train }} cases; checked on {{ latest.n_compare }} newer cases filed from {{ latest.compare_from }}.</p>
+    {% set ch, cu = latest.challenger_metrics or {}, latest.champion_metrics %}
+    <div class="table-wrap"><table class="compare">
+      <thead><tr><th>Measure</th><th>Model in use<br><span class="muted">{{ latest.champion_version or 'none' }}</span></th><th>New model<br><span class="muted">{{ latest.challenger_version }}</span></th></tr></thead>
+      <tbody>
+      {% for key, label, higher, fmt in (('recall', 'Recall at High (half B)', true, 'pct'), ('fpr_a', 'False alarms where the line was drawn (half A, decides the check)', false, 'pct'), ('fpr', 'False alarms (half B)', false, 'pct'), ('precision', 'Precision (half B)', true, 'pct'), ('auc', 'AUC (half B)', true, 'num'), ('line', 'High line', none, 'pct')) %}
+        {% set new, old = ch.get(key), (cu.get(key) if cu else none) %}
+        {% set cls = '' %}
+        {% if higher is not none and new is not none and old is not none and (new - old) | abs > 0.0005 %}
+          {% set cls = 'better' if (new > old) == higher else 'worse' %}
+        {% endif %}
+        <tr>
+          <td>{{ label }}</td>
+          <td>{% if old is none %}—{% elif fmt == 'pct' %}{{ '%.1f' | format(old * 100) }}%{% else %}{{ '%.3f' | format(old) }}{% endif %}</td>
+          <td class="{{ cls }}">{% if new is none %}—{% elif fmt == 'pct' %}{{ '%.1f' | format(new * 100) }}%{% else %}{{ '%.3f' | format(new) }}{% endif %}{% if cls == 'better' %} ▲{% elif cls == 'worse' %} ▼{% endif %}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+    <p class="muted"><span class="better">▲ green</span> = better than the model in use · <span class="worse">▼ red</span> = worse.</p>
+    {% if st in ('pending', 'failed_check') %}
+    <div class="decision">
+      {% if st == 'pending' %}
+      <form method="post" action="/admin/retrain/{{ latest.id }}/approve" class="inline-form-row">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <button class="btn approve" type="submit">✓ Approve and switch models</button>
+      </form>
+      {% endif %}
+      <form method="post" action="/admin/retrain/{{ latest.id }}/reject" class="inline-form-row">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <button class="btn reject" type="submit">{{ '✗ Reject' if st == 'pending' else 'Dismiss' }}</button>
+      </form>
+    </div>
+    {% endif %}
+  </section>
+  {% endif %}
+{% else %}
+<p class="muted">No retraining yet. Upload closed cases, then press Retrain now.</p>
+{% endif %}
+<p><a href="/admin/training-log">All trainings →</a></p>
+{% endblock %}

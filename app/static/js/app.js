@@ -43,6 +43,8 @@
     form.addEventListener("invalid", function (e) {
       if (e.target.validity.valueMissing) {
         e.target.setCustomValidity(e.target.getAttribute("data-required-msg") || msg);
+      } else if (e.target.validity.patternMismatch && e.target.getAttribute("data-pattern-msg")) {
+        e.target.setCustomValidity(e.target.getAttribute("data-pattern-msg"));
       }
     }, true);
     function clear(e) {
