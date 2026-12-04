@@ -57,7 +57,7 @@ def render(request: Request, name: str, *, status_code: int = 200, **context):
     lang = context.setdefault("lang", "en")
     context.setdefault("t", translator(lang))
     context.setdefault("user", getattr(request.state, "user", None))
-    context.setdefault("demo_guide", get_settings().demo_guide_on_home)
+    context.setdefault("demo_guide", get_settings().demo_guide)
     context.setdefault(
         "csrf_token", request.session.get("csrf") if "session" in request.scope else None
     )

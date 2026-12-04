@@ -75,5 +75,14 @@
     document.querySelectorAll("[data-print]").forEach(function (btn) {
       btn.addEventListener("click", function () { window.print(); });
     });
+    // "Select all" box: ticks every checkbox named by data-select-all in the same form.
+    document.querySelectorAll("[data-select-all]").forEach(function (box) {
+      box.addEventListener("change", function () {
+        var name = box.getAttribute("data-select-all");
+        box.form.querySelectorAll('input[type="checkbox"][name="' + name + '"]').forEach(function (cb) {
+          cb.checked = box.checked;
+        });
+      });
+    });
   });
 })();

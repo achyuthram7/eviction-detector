@@ -1,6 +1,9 @@
 {% extends "base.html" %}
 {% import "staff/_macros.html" as m with context %}
 {% block title %}{{ case.case_number }}{% endblock %}
+{% block help %}
+<p>Read-only. At the top: the chance this case settles, its band, the suggested pathway and the reasons behind it; <em>Earlier scores</em> shows how the chance changed after new answers or a new model. Below: each party's answers (they never see each other's) and the case's history.</p>
+{% endblock %}
 {% block content %}
 <p><a href="/staff/queue">← Call queue</a></p>
 <h1>{{ case.case_number }} {{ m.restricted_badge(case) }}</h1>
@@ -12,7 +15,6 @@
   {% else %}not set{% endif %}
   · Official event: <strong>{{ case.latest_event.replace('_', ' ') }}</strong>{% if case.latest_event_date %} ({{ case.latest_event_date }}){% endif %}
 </p>
-{% if case.is_restricted %}<p class="notice">Restricted: the feed marks this case confidential or sealed. Hidden from judge views. This view was written to the audit log.</p>{% endif %}
 
 <div class="grid three">
   <section class="panel" aria-labelledby="score-h">
@@ -61,24 +63,14 @@
   </section>
 
   <section class="panel" aria-labelledby="actions-h">
-    <h2 id="actions-h">Status &amp; actions</h2>
+    <h2 id="actions-h">Status</h2>
+    <p><strong>{{ case.working_status }}</strong>{% if case.settled_subtype %} ({{ case.settled_subtype }}){% endif %}</p>
     {% if diversion %}
       <p><strong>In diversion</strong> — stay from {{ diversion.stay_start }}.<br>
       30-day check: <strong>{{ diversion.check_30 }}</strong><br>60-day check: <strong>{{ diversion.check_60 }}</strong><br>Stay ends: {{ diversion.stay_end }}</p>
     {% endif %}
     {% if case.diversion_agreed_at %}<p class="muted">Diversion agreement recorded in this tool {{ case.diversion_agreed_at.strftime('%Y-%m-%d') }}{% if case.working_status != 'In diversion' %} — waiting for the feed to show the stay{% endif %}.</p>{% endif %}
-    {% if can_work and not terminal %}
-      <form method="post" action="/staff/cases/{{ case.id }}/status" class="inline-form">
-        {{ m.csrf() }}
-        {% for key, label in staff_actions.items() %}
-          <button class="btn small" name="action" value="{{ key }}" type="submit">{{ label }}</button>
-        {% endfor %}
-      </form>
-      <p><button class="btn" hx-post="/staff/cases/{{ case.id }}/diversion" hx-target="#checklist" hx-swap="innerHTML">Both agreed to diversion</button></p>
-      <div id="checklist"></div>
-    {% elif not can_work %}
-      <p class="muted">Read-only view for your role.</p>
-    {% endif %}
+    <p class="muted">Read-only view. The official record is kept in the court's case management system.</p>
   </section>
 </div>
 
@@ -90,11 +82,6 @@
     {% if t.rows %}
       <dl class="answers">{% for label, value in t.rows %}<div><dt>{{ label }}</dt><dd>{{ value }}</dd></div>{% endfor %}</dl>
     {% else %}<p>No answers yet.</p>{% endif %}
-    {% if can_work %}
-      <p class="qr"><img src="/staff/parties/{{ t.party.id }}/qr.png" alt="QR code for this tenant's link"></p>
-      <p class="muted">Link: <code>{{ t.url }}</code></p>
-      <p><a class="btn small" href="/staff/parties/{{ t.party.id }}/letter">Printable letter</a></p>
-    {% endif %}
   </section>
   {% endfor %}
   <section class="panel" aria-label="Landlord answers">
@@ -103,17 +90,12 @@
     {% if landlord.rows %}
       <dl class="answers">{% for label, value in landlord.rows %}<div><dt>{{ label }}</dt><dd>{{ value }}</dd></div>{% endfor %}</dl>
     {% else %}<p>No answers yet.</p>{% endif %}
-    {% if can_work and landlord.party %}
-      <p class="qr"><img src="/staff/parties/{{ landlord.party.id }}/qr.png" alt="QR code for the landlord's link"></p>
-      <p class="muted">Link: <code>{{ landlord.url }}</code></p>
-      <p><a class="btn small" href="/staff/parties/{{ landlord.party.id }}/letter">Printable letter</a></p>
-    {% endif %}
   </section>
 </div>
 {% if pending %}
 <section class="panel pending-answers" aria-labelledby="pending-h">
   <h2 id="pending-h">Answers sent through "Find your case" that aren't on this case</h2>
-  <p class="muted">These were sent with this case number but are not part of the answers above, so they don't count toward the score.{% if can_work %} Attach or reject them in the <a href="/staff/review">review queue</a>.{% endif %}</p>
+  <p class="muted">These were sent with this case number but are not part of the answers above, so they don't count toward the score.</p>
   {% for item in pending %}
   <details>
     <summary>{{ item.sub.role_claimed | capitalize }} · name entered "{{ item.sub.last_name_entered }}" · {{ item.sub.created_at.strftime('%Y-%m-%d %H:%M') }} <strong>(unverified)</strong></summary>
@@ -127,18 +109,6 @@
 
 <section class="panel" id="calls" aria-labelledby="calls-h">
   <h2 id="calls-h">Call log</h2>
-  {% if can_work %}
-  <form class="inline-form" hx-post="/staff/cases/{{ case.id }}/calls" hx-target="#call-log" hx-swap="outerHTML" method="post" action="/staff/cases/{{ case.id }}/calls">
-    {{ m.csrf() }}
-    <label>Channel<select name="channel">{% for c in channels %}<option>{{ c }}</option>{% endfor %}</select></label>
-    <label>Outcome<select name="outcome">{% for o in outcomes %}<option value="{{ o }}">{{ o.replace('_', ' ') }}</option>{% endfor %}</select></label>
-    <label>Who<select name="party_id"><option value="">—</option>{% for t in tenants %}<option value="{{ t.party.id }}">Tenant {{ loop.index }}</option>{% endfor %}{% if landlord.party %}<option value="{{ landlord.party.id }}">Landlord</option>{% endif %}</select></label>
-    <label>Next action<input name="next_action" maxlength="200"></label>
-    <label>Due<input name="next_action_due" type="date"></label>
-    <label class="full-row">Notes<textarea name="notes" rows="2" maxlength="2000"></textarea></label>
-    <button class="btn" type="submit">Log contact attempt</button>
-  </form>
-  {% endif %}
   {% include "staff/_call_log.html" %}
 </section>
 

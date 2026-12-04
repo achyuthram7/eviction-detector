@@ -6,7 +6,7 @@ from datetime import date, datetime
 
 from sqlalchemy import select
 
-from core.constants import FACILITATOR, IN_DIVERSION, JUDGE, TERMINAL_STATUSES
+from core.constants import ADMIN, IN_DIVERSION, JUDGE, TERMINAL_STATUSES
 from core.models import Case, FeedChange, ImportRejection
 from core.queue import call_list
 from core.status import diversion_dates
@@ -57,7 +57,7 @@ def test_continuance_in_next_import_new_hearing_date_and_queue_resorted(session)
             row(2, hearing_datetime="2026-03-20T09:00"),
         ],
     )
-    order = [r.case.case_number for r in call_list(session, FACILITATOR)]
+    order = [r.case.case_number for r in call_list(session, ADMIN)]
     assert order == ["97K01-2603-EV-000001", "97K01-2603-EV-000002"]
 
     import_rows(
@@ -76,13 +76,13 @@ def test_continuance_in_next_import_new_hearing_date_and_queue_resorted(session)
     case = session.scalar(select(Case).where(Case.case_number == "97K01-2603-EV-000001"))
     assert case.hearing_datetime == datetime(2026, 4, 8, 9, 0)
     assert case.first_hearing_datetime == datetime(2026, 3, 18, 9, 0)  # as-of rule keeps first
-    order = [r.case.case_number for r in call_list(session, FACILITATOR)]
+    order = [r.case.case_number for r in call_list(session, ADMIN)]
     assert order == ["97K01-2603-EV-000002", "97K01-2603-EV-000001"]
 
 
 def test_dismissal_before_hearing_case_closed_and_removed_from_call_list(session):
     import_rows(session, [row(1), row(2)])
-    assert len(call_list(session, FACILITATOR)) == 2
+    assert len(call_list(session, ADMIN)) == 2
     import_rows(
         session,
         [
@@ -100,7 +100,7 @@ def test_dismissal_before_hearing_case_closed_and_removed_from_call_list(session
     case = session.scalar(select(Case).where(Case.case_number == "97K01-2603-EV-000001"))
     assert case.working_status in TERMINAL_STATUSES
     assert case.disposition_date == date(2026, 3, 15)
-    listed = [r.case.case_number for r in call_list(session, FACILITATOR)]
+    listed = [r.case.case_number for r in call_list(session, ADMIN)]
     assert listed == ["97K01-2603-EV-000002"]
 
 
@@ -122,8 +122,8 @@ def test_diversion_stay_in_feed_status_in_diversion_with_30_60_dates(session):
     dates = diversion_dates(case.stay_start_date)
     assert dates["check_30"] == date(2026, 4, 15)
     assert dates["check_60"] == date(2026, 5, 15)
-    # Facilitators see the restricted case in the queue with its 30/60-day dates.
-    (queued,) = call_list(session, FACILITATOR)
+    # The admin (Links & letters) sees the restricted case, with its 30/60-day dates.
+    (queued,) = call_list(session, ADMIN)
     assert queued.diversion["check_30"] == date(2026, 4, 15)
 
 
@@ -133,7 +133,7 @@ def test_case_sealed_in_feed_hidden_from_the_judge(session):
     run = import_rows(session, [row(1, sealed_flag="true"), row(2)])
     assert run.newly_restricted == 1
     assert [r.case.case_number for r in call_list(session, JUDGE)] == ["97K01-2603-EV-000002"]
-    assert len(call_list(session, FACILITATOR)) == 2
+    assert len(call_list(session, ADMIN)) == 2
 
 
 # --- Party links and intake scenarios (Milestone 2) ------------------------------------------
@@ -384,19 +384,20 @@ def test_case_sealed_in_feed_hidden_from_judge_views_after_import(session, clien
         queue = client.get("/staff/queue").text
         assert "97K01-2603-EV-000001" not in queue and "97K01-2603-EV-000002" in queue
         assert client.get(f"/staff/cases/{sealed_id}").status_code == 404
-    login(client, "facilitator")
-    queue = client.get("/staff/queue").text
-    assert "97K01-2603-EV-000001" in queue and "Restricted" in queue
+    login(client, "admin")  # the admin's Links & letters page lists it, with a badge
+    letters = client.get("/admin/letters?show=open").text
+    assert "97K01-2603-EV-000001" in letters and "Restricted" in letters
 
 
 def test_restricted_case_opened_view_written_to_audit_log(session, client):
     import_rows(session, [row(1, confidential_flag="true", latest_event="diversion_stay")])
     case_id = _party(session, TENANT).case_id
-    login(client, "facilitator")
-    assert client.get(f"/staff/cases/{case_id}").status_code == 200
+    tenant_id = _party(session, TENANT).id
+    login(client, "admin")
+    assert client.get(f"/admin/parties/{tenant_id}/letter").status_code == 200
     session.expire_all()
     entry = session.scalar(
-        select(AuditLog).where(AuditLog.case_id == case_id, AuditLog.action == "view_case")
+        select(AuditLog).where(AuditLog.case_id == case_id, AuditLog.action == "print_letter")
     )
     assert entry is not None and entry.restricted is True
-    assert entry.username == "facilitator" and entry.at is not None
+    assert entry.username == "admin" and entry.at is not None

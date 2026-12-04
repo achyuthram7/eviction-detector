@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block title %}Import report{% endblock %}
+{% block help %}<p>What happened to each row of the file you uploaded: added, updated or rejected, with the reason for each rejection. Fix rejected rows in the file and upload it again; rows already added are only updated.</p>{% endblock %}
 {% block content %}
 <p><a href="/admin/uploads">← Uploads</a></p>
 <h1>Upload report: {{ run.filename }} {% if run.kind %}<span class="pill kind-{{ run.kind }}">{{ kinds[run.kind] }}</span>{% endif %}</h1>

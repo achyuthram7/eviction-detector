@@ -18,6 +18,12 @@
   </div>
   {% block header %}{% if user %}{% include "staff/_nav.html" %}{% endif %}{% endblock %}
   <main class="container{% block container_class %}{% endblock %}">
+    {% if self.help() | trim %}
+    <aside class="help-box" aria-labelledby="help-title">
+      <p class="help-title" id="help-title">{{ t('help_title') }}</p>
+      {% block help %}{% endblock %}
+    </aside>
+    {% endif %}
     {% block content %}{% endblock %}
   </main>
   <footer class="footer">

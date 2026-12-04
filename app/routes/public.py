@@ -10,14 +10,15 @@ import re
 
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import RedirectResponse
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.deps import get_db
 from app.i18n import pick_lang, translator
 from app.presenters import landlord_rows, policy_rows, tenant_rows, values_from
 from app.templating import render
-from core import pipeline
-from core.constants import LANDLORD, TENANT
+from core import clock, pipeline
+from core.constants import INVITED, LANDLORD, NEW, TENANT
 from core.intake import (
     LANDLORD_FIELDS,
     POLICY_FIELDS,
@@ -38,9 +39,8 @@ from core.intake import (
     submit_fallback,
     unsure_answers,
 )
-from core.models import LandlordPolicy
+from core.models import Case, LandlordPolicy
 from core.settings import get_settings
-from core.users import DEMO_USERS
 
 router = APIRouter()
 
@@ -72,13 +72,44 @@ def _closed(request: Request, lang: str):
 @router.get("/")
 def index(request: Request):
     settings = get_settings()
-    # Demo sign-ins for the "Try the prototype" guide: only roles that can sign in right now.
-    logins = [
-        {"role": role, "username": username, "password": password}
-        for username, _display, role, password in DEMO_USERS
-        if settings.demo_guide_on_home and role in settings.active_staff_roles
-    ]
-    return render(request, "index.html", demo_logins=logins)
+    # The "Try the prototype" steps (demo only) follow the roles that can sign in right now.
+    roles = sorted(settings.active_staff_roles) if settings.demo_guide else []
+    return render(request, "index.html", guide_roles=roles)
+
+
+def trial_cases(db: Session, limit: int = 4) -> list[dict]:
+    """Demo only (config/app.yaml: demo_guide): a few open cases nobody has answered yet, with a
+    single tenant whose name is plainly "First Last", for testers to use on "Find your case".
+    The list is the same for everyone and never depends on what was typed."""
+    if not get_settings().demo_guide:
+        return []
+    cases = db.scalars(
+        select(Case)
+        .where(
+            Case.working_status.in_((NEW, INVITED)),
+            Case.is_restricted.is_(False),
+            Case.defendant_count == 1,
+            Case.hearing_datetime >= clock.now(),
+        )
+        .order_by(Case.hearing_datetime, Case.case_number)
+        .limit(limit * 5)
+    ).all()
+    found = []
+    for case in cases:
+        tenants = [p for p in case.parties if p.role == TENANT]
+        words = (tenants[0].full_name or "").split() if len(tenants) == 1 else []
+        if len(words) != 2 or not accepting_answers(case):
+            continue
+        found.append(
+            {
+                "case_number": case.case_number,
+                "tenant_last": words[1],
+                "landlord": case.plaintiff.label,
+            }
+        )
+        if len(found) == limit:
+            break
+    return found
 
 
 # --- token intake -----------------------------------------------------------------------------
@@ -216,6 +247,7 @@ def find_form(
         entered={},
         timing_id=timing.id,
         toggle_url=f"/find?lang={t('lang_toggle_code')}&role={role}",
+        trial_cases=trial_cases(db),
     )
 
 
@@ -254,6 +286,7 @@ async def find_submit(request: Request, db: Session = Depends(get_db)):
             entered=entered,
             timing_id=form.get("timing_id"),
             toggle_url=f"/find?lang={t('lang_toggle_code')}&role={role}",
+            trial_cases=trial_cases(db),
         )
     _sub, matched_case = submit_fallback(
         db,

@@ -584,9 +584,9 @@ def submit_fallback(
     The caller must show the same neutral page whatever happens here, so nothing about the
     case leaks. A tenant match attaches the answers as *unverified*, and a later lookup by the
     same tenant updates them. Answers the party gave through their link, or that staff verified,
-    are kept. Anything else goes to the staff review queue. Landlord fallbacks always go to
-    review (PLAN.md default C1). Answers that were not attached show on the case page
-    (pending_submissions), so the judge and staff can still see them.
+    are kept. Anything else is kept unattached, with status "review" (the staff review queue was
+    removed with the facilitator role). Landlord fallbacks are never attached (PLAN.md default
+    C1). Unattached answers show on the judge's case page (pending_submissions).
     """
     role = role if role in (TENANT, LANDLORD) else TENANT
     number = (case_number or "").strip().upper()[:80]
@@ -643,33 +643,13 @@ def pending_submissions(session: Session, case: Case) -> list[dict]:
         if sub.status == "matched_unverified" and not sub.note:
             continue  # attached: already shown with that tenant's answers
         if sub.role_claimed == LANDLORD:
-            reason = "Landlord answers sent this way wait for staff review before they count."
+            reason = (
+                "Landlord answers sent this way don't count toward the score; answers sent through "
+                "the landlord's own link (from the admin's Links & letters page) do."
+            )
         elif sub.note:
             reason = sub.note
         else:
             reason = "The last name didn't match a tenant on this case."
         pending.append({"sub": sub, "reason": reason})
     return pending
-
-
-def attach_fallback(
-    session: Session, sub: FallbackSubmission, party: Party, user_id: int | None
-) -> None:
-    """Staff verified who submitted it: attach the answers to the party as verified."""
-    if party.role == TENANT:
-        save_tenant_response(session, party, sub.answers, source="fallback", verified=True)
-    else:
-        save_landlord_response(session, party, sub.answers, source="fallback", verified=True)
-    sub.matched_party_id = party.id
-    sub.status = "attached"
-    sub.reviewed_by = user_id
-    sub.reviewed_at = clock.now()
-
-
-def reject_fallback(
-    session: Session, sub: FallbackSubmission, user_id: int | None, note: str | None
-) -> None:
-    sub.status = "rejected"
-    sub.reviewed_by = user_id
-    sub.reviewed_at = clock.now()
-    sub.note = note

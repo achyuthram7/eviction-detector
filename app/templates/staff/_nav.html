@@ -1,12 +1,12 @@
 <nav class="nav" aria-label="Staff">
   <div class="nav-inner">
-    {% if user.role in ('facilitator', 'judge') %}<a href="/staff/queue">Call queue</a>{% endif %}
-    {% if user.role == 'facilitator' %}<a href="/staff/review">Review queue</a>{% endif %}
+    {% if user.role == 'judge' %}<a href="/staff/queue">Call queue</a>{% endif %}
     {% if user.role == 'admin' %}
       <a href="/admin/ml">ML dashboard</a>
       <a href="/admin/uploads">Uploads</a>
       <a href="/admin/retrain">Retrain</a>
       <a href="/admin/training-log">Training log</a>
+      <a href="/admin/letters">Links &amp; letters</a>
       <a href="/admin/audit">Audit log</a>
       <a href="/admin/reports">Reports</a>
     {% endif %}

@@ -35,8 +35,8 @@ def test_every_page_shows_the_banner(session, client, simple_model):
     staff = [
         "/staff/queue",
         f"/staff/cases/{case.id}",
-        f"/staff/parties/{tenant.id}/letter",
-        "/staff/review",
+        f"/admin/parties/{tenant.id}/letter",
+        "/admin/letters",
         "/admin/import",
         "/admin/audit",
         "/admin/policies",

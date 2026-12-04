@@ -68,7 +68,7 @@ def test_answers_not_on_the_case_show_on_the_judges_case_page(session, client):
     html = client.get(f"/staff/cases/{_case(session).id}").text
     assert 'Answers sent through "Find your case" that aren\'t on this case' in html
     assert "already answered through their link" in html
-    assert "wait for staff review before they count" in html
+    assert "count toward the score; answers sent through the" in html
     assert "didn&#39;t match a tenant on this case" in html
     assert "$1,234" in html and "$5" in html and "$7" in html
     assert "review queue" not in html  # the judge can't act on them

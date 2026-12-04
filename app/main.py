@@ -9,7 +9,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.sessions import SessionMiddleware
 
 from app import auth
-from app.routes import admin, public, staff
+from app.routes import admin, outreach, public, staff
 from app.templating import APP_DIR, render
 from core import demo_dates
 from core.db import upgrade_schema
@@ -62,6 +62,7 @@ def create_app() -> FastAPI:
     app.include_router(auth.router)
     app.include_router(staff.router)
     app.include_router(admin.router)
+    app.include_router(outreach.router)
 
     @app.exception_handler(StarletteHTTPException)
     async def http_error(request: Request, exc: StarletteHTTPException):

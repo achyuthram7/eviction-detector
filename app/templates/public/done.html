@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block title %}{{ t('done_title') }}{% endblock %}
 {% block container_class %} narrow{% endblock %}
+{% block help %}<p>{{ t('help_done') }}</p>{% endblock %}
 {% block content %}
 <div class="lang-toggle"><a href="{{ toggle_url }}">{{ t('lang_toggle') }}</a></div>
 <h1>{{ t('done_title') }}</h1>

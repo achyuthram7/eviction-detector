@@ -1,7 +1,6 @@
 """Staff call queue: which cases to contact, in what order, with what next step.
 
-Restricted cases are filtered out here (the query layer) for clerks and judges, not just in
-templates.
+Restricted cases are filtered out here (the query layer) for judges, not just in templates.
 """
 
 from __future__ import annotations
@@ -98,9 +97,9 @@ def suggest_next_action(row: QueueRow, today: date) -> str:
     elif status == NEW:
         action = "Send invitation letters (QR links)"
     elif status == REFERRED:
-        action = "Facilitator: schedule mediation"
+        action = "Schedule mediation"
     elif status == BOTH:
-        action = "Refer to facilitator" if row.potential in (HIGH, MEDIUM) else "Review answers"
+        action = "Refer to mediation" if row.potential in (HIGH, MEDIUM) else "Review answers"
     elif status == PARTIAL:
         action = "Contact landlord" if row.tenant_responded else "Contact tenant"
     elif status == INVITED:

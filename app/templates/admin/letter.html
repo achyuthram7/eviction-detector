@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}Invitation letter{{ 's' if letters | length > 1 else '' }}{% endblock %}
+{% block header %}{% endblock %}
+{% block container_class %} narrow{% endblock %}
+{% block help %}
+<p>{{ letters | length }} letter{{ 's' if letters | length > 1 else '' }}, one per printed page. Press <em>Print</em> (this box and the buttons don't print). Tenant letters show the mailing address from the court data, placed for a window envelope; landlord addresses aren't in the court data, so add them by hand. Printing was recorded in the audit log.</p>
+{% endblock %}
+{% block content %}
+<p class="no-print"><a href="/admin/letters">← Links &amp; letters</a> · <button class="btn small" type="button" data-print>Print</button></p>
+{% for l in letters %}
+<article class="panel letter">
+  <div class="address-block">
+    <strong>{{ l.name }}</strong>
+    {% for line in l.address %}<br>{{ line }}{% endfor %}
+    {% if not l.address %}<br><span class="muted no-print">(no mailing address in the court data)</span>{% endif %}
+  </div>
+  <h1>Your eviction case: tell the court what could work</h1>
+  <p><strong>{{ l.name }}</strong> · Case {{ l.case.case_number }}</p>
+  <p>Court staff can help both sides look at options before the first hearing — for example a payment plan, more time to move, or rental assistance. Taking part is voluntary. Answering takes about 5 minutes.</p>
+  <p class="disclosure"><strong>{{ t_en('disclosure') }}</strong></p>
+  <p>Scan the code with your phone camera, or type the link:</p>
+  <p class="qr"><img src="/admin/parties/{{ l.party.id }}/qr.png" alt="QR code"></p>
+  <p><code>{{ l.url }}</code></p>
+  <hr>
+  <h2 lang="es">Su caso de desalojo: díganos qué podría funcionar</h2>
+  <p lang="es">El personal del tribunal puede ayudar a ambas partes a ver opciones antes de la primera audiencia. Participar es voluntario. Contestar toma unos 5 minutos.</p>
+  <p class="disclosure" lang="es"><strong>{{ t_es('disclosure') }}</strong></p>
+  <p lang="es">Escanee el código con la cámara de su teléfono o escriba el enlace de arriba. En la página, toque "Español".</p>
+  <p class="muted">Without the link? Go to {{ l.url.split('/r/')[0] }}/find and enter the case number and your last name. / ¿Sin el enlace? Vaya a {{ l.url.split('/r/')[0] }}/find.</p>
+</article>
+{% endfor %}
+{% endblock %}

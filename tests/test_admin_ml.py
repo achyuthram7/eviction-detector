@@ -251,7 +251,7 @@ def test_find_your_case_checks_the_format_but_never_reveals_a_match(session, cli
     import_rows(session, [row(1)])
     bad = {**tenant_form(), "role": "tenant", "case_number": "12345", "last_name": "Tester1"}
     resp = client.post("/find", data=bad)
-    assert resp.status_code == 422 and "it looks like 97K01-2611-EV-000123" in resp.text
+    assert resp.status_code == 422 and "copy it exactly as it appears" in resp.text
     digits = {**bad, "case_number": "97K01-2603-EV-000001", "last_name": "123"}
     assert "using letters" in client.post("/find", data=digits).text
     # Well formed but matching nothing: the same neutral thank-you as a real match.

@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Training log{% endblock %}
 {% block head %}{% if running %}<meta http-equiv="refresh" content="3">{% endif %}{% endblock %}
+{% block help %}<p>Every model trained so far, newest first: who started it, how sure the check was, the accuracy numbers, and whether it was approved, rejected or replaced. The row marked <em>in use</em> is the current model.</p>{% endblock %}
 {% block content %}
 <h1>Training log</h1>
 <p class="muted">Every model trained for this court: who started it, how it compared with the model in use, and what was decided. Model in use: <span class="pill model">{{ in_use or 'none' }}</span>.</p>

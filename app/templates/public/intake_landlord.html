@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block title %}{{ t('title_landlord') }}{% endblock %}
 {% block container_class %} narrow{% endblock %}
+{% block help %}<p>{{ t('help_intake') }}</p>{% endblock %}
 {% block content %}
 {% with heading=t('title_landlord'), intro=t('intro_landlord') %}{% include "public/_intake_head.html" %}{% endwith %}
 <p class="case-ref">{{ t('case_label') }} {{ case.case_number }}{% if case.hearing_datetime %} · {{ t('hearing_label') }}: {{ case.hearing_datetime.strftime('%Y-%m-%d %H:%M') }}{% endif %}</p>

@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Retrain{% endblock %}
 {% block head %}{% if running %}<meta http-equiv="refresh" content="3">{% endif %}{% endblock %}
+{% block help %}<p>Press <em>Retrain now</em> to train a new model on all closed cases. It is checked against the model in use on recent cases it never saw; the result card shows whether it passed and by how much. If it passed, <em>Approve</em> switches models and re-scores every open case, or <em>Reject</em> keeps the current one.</p>{% endblock %}
 {% block content %}
 <h1>Retrain the model</h1>
 <section class="panel">

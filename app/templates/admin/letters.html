@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% import "staff/_macros.html" as m with context %}
+{% block title %}Links &amp; letters{% endblock %}
+{% block help %}
+<p>Every case has a private link for each tenant and for the landlord. <strong>To test:</strong> press <em>Open link</em> to answer as that person; the judge's call queue updates straight away. <strong>To mail:</strong> tick the people to contact and press <em>Print selected letters</em>: one letter per page, with the QR code, the link and, for tenants, the mailing address for a window envelope. <em>Last printed</em> shows when a letter was printed, so nobody gets two by mistake.</p>
+{% endblock %}
+{% block content %}
+<h1>Links &amp; letters</h1>
+<form method="get" action="/admin/letters" class="filters">
+  <label>Show
+    <select name="show">{% for key, label in shows.items() %}<option value="{{ key }}"{% if key == show %} selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+  </label>
+  <label>Court
+    <select name="court"><option value="">All courts</option>{% for c in courts %}<option{% if c == court %} selected{% endif %}>{{ c }}</option>{% endfor %}</select>
+  </label>
+  <label>Case number<input name="q" value="{{ q }}" placeholder="search"></label>
+  <button class="btn small" type="submit">Apply</button>
+</form>
+<form method="get" action="/admin/letters/print" target="_blank">
+  <p class="letters-bar">
+    <strong>{{ n_cases }}</strong> case{{ '' if n_cases == 1 else 's' }}, {{ parties | length }} people.
+    <label class="choice"><input type="checkbox" data-select-all="party"> Select all</label>
+    <button class="btn primary small" type="submit">Print selected letters</button>
+    <span class="muted">(up to {{ max_print }} at a time; opens in a new tab)</span>
+  </p>
+  <div class="table-wrap">
+    <table class="letters">
+      <thead><tr><th>Print</th><th>Case</th><th>Hearing</th><th>Person</th><th>Mailing address</th><th>Link</th><th>Last printed</th></tr></thead>
+      <tbody>
+      {% for p in parties %}
+        <tr class="{{ 'case-start' if p.first else '' }}">
+          <td><input type="checkbox" name="party" value="{{ p.party.id }}" aria-label="Print letter for {{ p.name }}"></td>
+          <td class="nowrap">{% if p.first %}{{ p.row.case.case_number }} {{ m.restricted_badge(p.row.case) }}{% endif %}</td>
+          <td class="nowrap">{% if p.first and p.row.case.hearing_datetime %}{{ p.row.case.hearing_datetime.strftime('%b %d') }}{% if p.row.days_to_hearing is not none %} <span class="muted">({{ p.row.days_to_hearing }}d)</span>{% endif %}{% endif %}</td>
+          <td><span class="muted">{{ p.label }}:</span> {{ p.name }}</td>
+          <td>{% if p.address %}{{ p.address | join(', ') }}{% else %}<span class="muted">not in court data</span>{% endif %}</td>
+          <td class="nowrap"><a href="{{ p.url }}" target="_blank" rel="noopener">Open link</a> · <a href="/admin/parties/{{ p.party.id }}/qr.png" target="_blank">QR</a> · <a href="/admin/parties/{{ p.party.id }}/letter" target="_blank">Letter</a></td>
+          <td class="nowrap">{{ p.printed.strftime('%b %d %H:%M') if p.printed else '—' }}</td>
+        </tr>
+      {% else %}
+        <tr><td colspan="7" class="muted">No cases match. {% if show == 'outreach' %}Try "All open cases".{% endif %}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</form>
+{% endblock %}

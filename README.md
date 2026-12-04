@@ -66,19 +66,22 @@ everything the demo below needs. `make seed` alone takes about 25 seconds.
 | Role | Username | Password | Can |
 |---|---|---|---|
 | Judge | `judge` | `judge-demo` | read-only call queue (filter by potential and confidence, sort) and case pages: both parties' answers, reasons, the model behind each chance and earlier scores |
-| Admin | `admin` | `admin-demo` | ML dashboard, closed-case and new-case uploads, retrain with champion-vs-challenger check and approval, training log, audit log, reports. No call queue or case pages. |
-| Facilitator | `facilitator` | `facilitator-demo` | **paused.** Call log, status actions, diversion checklist, review queue, restricted cases (badged) |
+| Admin | `admin` | `admin-demo` | ML dashboard, closed-case and new-case uploads, retrain with champion-vs-challenger check and approval, training log, **Links & letters** (each party's private link, QR code and printable letter, restricted cases badged), audit log, reports. No call queue or case pages. |
 
 Passwords are stored as scrypt hashes. Change `SECRET_KEY` before sharing a demo.
 
-The home page shows these sign-ins, for the roles that are switched on, in a short *Try the
-prototype* guide for first-time visitors. Turn it off with `demo_guide_on_home: false` in
-`config/app.yaml` or `DEMO_GUIDE_ON_HOME=false`; do that for anything but the synthetic demo.
+**Demo guide** (`demo_guide: true` in `config/app.yaml`): the home page shows short *Try the
+prototype* steps, the sign-in page lists these sign-ins for the roles that are switched on, and
+*Find your case* lists a few trial case numbers with their tenant's last name and landlord. Turn
+all three off with `demo_guide: false` or `DEMO_GUIDE=false`; do that for anything but the
+synthetic demo, because it shows case numbers and names. Every page also has a short *How to use
+this page* box at the top (in English and Spanish on the tenant and landlord pages).
 
-The clerk role was removed in December 2026; old clerk accounts are switched off. The
-facilitator is paused while the court-facing casework is on hold: paused accounts get a message
-at sign-in and any open session is signed out. To turn it back on, add `facilitator` to
-`active_staff_roles` in `config/app.yaml`, or set `ACTIVE_STAFF_ROLES=facilitator,judge,admin`.
+The clerk and facilitator roles were removed in December 2026, along with the facilitator's
+casework (call log entry, status changes, diversion checklist, review queue); old accounts are
+switched off. The admin now prints the party letters. To pause a remaining role, leave it out of
+`active_staff_roles` in `config/app.yaml` (or `ACTIVE_STAFF_ROLES`): paused accounts get a message
+at sign-in and any open session is signed out.
 
 **Data on the free Render plan is temporary.** After about 15 minutes without visitors, and on
 every deploy, the site starts again from the demo data built into the image: uploads, retrained
@@ -105,10 +108,13 @@ A presenter version with talking points is in [docs/DEMO_SCRIPT.md](docs/DEMO_SC
 5. **Judge → Call queue.** Filter by Potential and Confidence, sort by hearing date, potential,
    confidence or chance. Open a case: the chance shows the model that produced it and its date,
    and *Earlier scores* lists every previous score with how the chance has changed since.
-6. **Tenant → Find your case.** A case number in the wrong format, or a last name without
-   letters, gets an error; a well-formed one always gets the same neutral thank-you, so the page
-   never reveals whether a case exists.
-7. **Admin → Reports** (`reports/summary.md`): recall held at ≥ 0.95, the false positive learning
+6. **Tenant → Find your case.** Use a trial case from the box at the top. A case number in the
+   wrong format, or a last name without letters, gets an error; a well-formed one always gets the
+   same neutral thank-you, so the page never says whether what was typed matched a case.
+7. **Admin → Links & letters.** Cases marked "Needs outreach" with each tenant's and landlord's
+   private link: open one to answer as that person, or tick several and print their letters (one
+   per page, QR code, tenant mailing address for a window envelope). Printing is logged.
+8. **Admin → Reports** (`reports/summary.md`): recall held at ≥ 0.95, the false positive learning
    curve, expert agreement and median intake time.
 
 The `data/demo/*.csv` files in the repository are example exports from when the demo was
@@ -141,7 +147,6 @@ SIMULATED everywhere it appears. During the testing window, have experts fill in
 | `config/app.yaml` | case-number pattern, claim cap, restriction rule, diversion day counts, retention days, disposition-code map |
 | `config/scoring.yaml` | model settings, recall targets, Layer 2 weights, confidence points, reason wording, evaluation settings |
 | `config/synthetic.yaml` | generator volumes, **PLACEHOLDER** outcome mix and effect sizes |
-| `config/diversion_checklist.yaml` | **PLACEHOLDER** Odyssey checklist and draft order text |
 | `app/locales/*.yaml` | English and Spanish intake text (Spanish is a draft for translator review) |
 
 ## Deployment notes

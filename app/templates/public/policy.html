@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block title %}{{ t('title_policy') }}{% endblock %}
 {% block container_class %} narrow{% endblock %}
+{% block help %}<p>{{ t('help_policy') }}</p>{% endblock %}
 {% block content %}
 {% with heading=t('title_policy'), intro=t('intro_policy') %}{% include "public/_intake_head.html" %}{% endwith %}
 <p class="case-ref">{{ plaintiff.label }}</p>

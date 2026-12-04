@@ -34,14 +34,14 @@ STATUSES = (NEW, INVITED, PARTIAL, BOTH, REFERRED, IN_DIVERSION, SETTLED, NO_SET
 TERMINAL_STATUSES = frozenset({SETTLED, NO_SETTLEMENT, CLOSED})
 STAFF_SETTABLE = (INVITED, REFERRED, NO_SETTLEMENT)
 
-# Roles. (The clerk role was removed in December 2026: the court-facing casework is paused,
-# and admins now manage the data uploads and the model instead.)
-FACILITATOR = "facilitator"
+# Roles. The clerk and facilitator roles were removed in December 2026: the court-facing
+# casework (call log, status changes, diversion checklist, review queue) is gone. The judge reviews
+# cases read-only; the admin manages the data, the model and the party links and letters.
 JUDGE = "judge"
 ADMIN = "admin"
-ROLES = (FACILITATOR, JUDGE, ADMIN)
-CASE_VIEWERS = (FACILITATOR, JUDGE)  # the call queue and case pages; admins don't need them
-SEES_RESTRICTED = frozenset({FACILITATOR, ADMIN})
+ROLES = (JUDGE, ADMIN)
+CASE_VIEWERS = (JUDGE,)  # the call queue and case pages; admins don't need them
+SEES_RESTRICTED = frozenset({ADMIN})  # on the Links & letters page, with a badge
 
 # Settlement potential.
 HIGH = "High"

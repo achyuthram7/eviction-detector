@@ -18,6 +18,7 @@ from core.constants import ADMIN, ROLES
 from core.models import User
 from core.security import verify_password
 from core.settings import get_settings
+from core.users import DEMO_USERS
 
 router = APIRouter()
 
@@ -25,6 +26,17 @@ router = APIRouter()
 def role_is_active(role: str) -> bool:
     """False while a role is paused in config/app.yaml (active_staff_roles)."""
     return role in get_settings().active_staff_roles
+
+
+def _login_notes() -> dict:
+    """The paused-roles note, and (demo only, config/app.yaml: demo_guide) the demo sign-ins."""
+    settings = get_settings()
+    logins = [
+        {"role": role, "username": username, "password": password}
+        for username, _display, role, password in DEMO_USERS
+        if settings.demo_guide and role_is_active(role)
+    ]
+    return {"paused_note": _paused_note(), "demo_logins": logins}
 
 
 def _paused_note() -> str | None:
@@ -84,9 +96,7 @@ def _safe_next(value: str | None) -> str:
 
 @router.get("/login")
 def login_form(request: Request, next: str | None = None):
-    return render(
-        request, "login.html", next=_safe_next(next), error=None, paused_note=_paused_note()
-    )
+    return render(request, "login.html", next=_safe_next(next), error=None, **_login_notes())
 
 
 @router.post("/login")
@@ -105,7 +115,7 @@ def login_submit(
             status_code=401,
             next=_safe_next(next),
             error="Wrong username or password.",
-            paused_note=_paused_note(),
+            **_login_notes(),
         )
     if not role_is_active(user.role):
         message = (
@@ -119,7 +129,7 @@ def login_submit(
             status_code=403,
             next=_safe_next(next),
             error=message,
-            paused_note=_paused_note(),
+            **_login_notes(),
         )
     request.session.clear()
     request.session["user_id"] = user.id

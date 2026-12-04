@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block title %}Uploads{% endblock %}
+{% block help %}<p>Upload the court's case export as a CSV file. <strong>New cases</strong> are scored straight away and appear in the judge's call queue. <strong>Closed cases</strong> (with outcomes) are history for the model to learn from; scores change only after you retrain and approve a new model. Rows of the wrong kind are rejected with a reason.</p>{% endblock %}
 {% block content %}
 <h1>Data uploads</h1>
 <p class="muted">For the prototype, upload CSV files in the court export format every {{ every }} days. In a real court this data would arrive automatically every day from the case management system (Odyssey). Uploading the same file again changes nothing.</p>

@@ -1,4 +1,4 @@
-"""Dashboard behaviour: sign-in, roles, CSRF, call log, statuses, diversion checklist, import."""
+"""Dashboard behaviour: sign-in, roles, CSRF, the read-only judge views, admin pages, import."""
 
 from __future__ import annotations
 
@@ -6,8 +6,7 @@ from datetime import datetime
 
 from sqlalchemy import select
 
-from core.constants import INVITED, TENANT
-from core.models import AuditLog, CallLog, Case, FallbackSubmission, ReconciliationFlag
+from core.models import AuditLog, Case, FallbackSubmission, ReconciliationFlag
 from core.status import refresh_status
 from tests.factories import csv_bytes, import_rows, login, row, tenant_form
 
@@ -34,9 +33,8 @@ def test_paused_roles_cannot_sign_in(client, monkeypatch):
     passwords = {u: p for u, _d, _r, p in DEMO_USERS}
     page = client.get("/login").text
     assert "Testing mode: only judge sign-in is turned on." in page
-    for name in ("facilitator", "admin"):
-        resp = client.post("/login", data={"username": name, "password": passwords[name]})
-        assert resp.status_code == 403 and "paused" in resp.text, name
+    resp = client.post("/login", data={"username": "admin", "password": passwords["admin"]})
+    assert resp.status_code == 403 and "paused" in resp.text
     resp = client.post("/login", data={"username": "admin", "password": "wrong"})
     assert resp.status_code == 401  # a wrong password never reveals the pause
     resp = client.post("/login", data={"username": "judge", "password": passwords["judge"]})
@@ -60,7 +58,7 @@ def test_active_roles_come_from_app_config_when_no_override(monkeypatch):
     monkeypatch.delenv("ACTIVE_STAFF_ROLES", raising=False)
     reset_settings()
     configured = load_yaml("app.yaml").get("active_staff_roles")
-    expected = set(configured) if configured else {"facilitator", "judge", "admin"}
+    expected = set(configured) if configured else {"judge", "admin"}
     assert get_settings().active_staff_roles == expected
 
 
@@ -71,69 +69,52 @@ def test_wrong_password_rejected(client):
     assert resp.status_code == 401
 
 
-def test_clerk_role_is_removed(session, client):
-    """The clerk role was removed: no demo account, and an old clerk account can't sign in."""
+def test_clerk_and_facilitator_roles_are_removed(session, client):
+    """No demo account for either, and an old account can't sign in and gets switched off."""
     from core.constants import ROLES
     from core.models import User
     from core.security import hash_password
     from core.users import DEMO_USERS, create_demo_users
 
-    assert "clerk" not in ROLES and all(u[2] != "clerk" for u in DEMO_USERS)
-    old = User(username="clerk", display_name="Old", role="clerk", password_hash=hash_password("x"))
-    session.add(old)
-    session.commit()
-    resp = client.post("/login", data={"username": "clerk", "password": "x"})
-    assert resp.status_code == 403 and "This account has been removed." in resp.text
+    for old_role in ("clerk", "facilitator"):
+        assert old_role not in ROLES and all(u[2] != old_role for u in DEMO_USERS)
+        old = User(
+            username=old_role, display_name="Old", role=old_role, password_hash=hash_password("x")
+        )
+        session.add(old)
+        session.commit()
+        resp = client.post("/login", data={"username": old_role, "password": "x"})
+        assert resp.status_code == 403 and "This account has been removed." in resp.text
     create_demo_users(session)
     session.commit()
     session.expire_all()
-    assert session.scalar(select(User).where(User.username == "clerk")).active is False
+    for old_role in ("clerk", "facilitator"):
+        assert session.scalar(select(User).where(User.username == old_role)).active is False
 
 
 def test_csrf_required_for_staff_posts(session, client):
-    import_rows(session, [row(1)])
-    login(client, "facilitator")
-    resp = client.post(f"/staff/cases/{_case(session).id}/status", data={"action": "referred"})
-    assert resp.status_code == 403
+    login(client, "admin")
+    assert client.post("/admin/retrain").status_code == 403
 
 
 def test_judge_cannot_change_anything(session, client):
     import_rows(session, [row(1)])
     csrf = login(client, "judge")
-    resp = client.post(
-        f"/staff/cases/{_case(session).id}/calls",
-        data={"channel": "phone", "outcome": "reached", "csrf_token": csrf},
-    )
-    assert resp.status_code == 403
+    case_id = _case(session).id
+    assert client.post("/admin/retrain", data={"csrf_token": csrf}).status_code == 403
+    # The facilitator's casework actions are gone for everyone.
+    for url in (f"/staff/cases/{case_id}/calls", f"/staff/cases/{case_id}/status", "/staff/review"):
+        assert client.post(url, data={"csrf_token": csrf}).status_code in (404, 405), url
+    page = client.get(f"/staff/cases/{case_id}").text
+    assert "Read-only view" in page and "Log contact attempt" not in page
 
 
-def test_call_log_records_attempt_and_marks_invited(session, client):
+def test_staff_status_then_feed_override_flag(session):
     import_rows(session, [row(1)])
-    csrf = login(client, "facilitator")
     case = _case(session)
-    resp = client.post(
-        f"/staff/cases/{case.id}/calls",
-        headers={"HX-Request": "true", "X-CSRF-Token": csrf},
-        data={
-            "channel": "phone",
-            "outcome": "voicemail",
-            "notes": "Left message",
-            "next_action": "Call back Friday",
-        },
-    )
-    assert resp.status_code == 200 and "Left message" in resp.text
-    assert _case(session).working_status == INVITED
-    call = session.scalar(select(CallLog))
-    assert call.outcome == "voicemail" and call.user_id is not None
-    assert "Call back Friday" in client.get("/staff/queue").text  # next action in the queue
-
-
-def test_referred_status_then_feed_override_flag(session, client):
-    import_rows(session, [row(1)])
-    csrf = login(client, "facilitator")
-    client.post(
-        f"/staff/cases/{_case(session).id}/status", data={"action": "referred", "csrf_token": csrf}
-    )
+    case.staff_status = "Referred"  # set in an earlier version by the (removed) facilitator
+    refresh_status(session, case, source="staff")
+    session.commit()
     assert _case(session).working_status == "Referred"
     import_rows(
         session,
@@ -150,21 +131,6 @@ def test_referred_status_then_feed_override_flag(session, client):
         select(ReconciliationFlag).where(ReconciliationFlag.kind == "feed_override")
     )
     assert flag is not None and "Referred" in flag.message
-
-
-def test_both_agreed_to_diversion_shows_checklist_and_sends_nothing(session, client):
-    import_rows(session, [row(1)])
-    csrf = login(client, "facilitator")
-    resp = client.post(
-        f"/staff/cases/{_case(session).id}/diversion", headers={"X-CSRF-Token": csrf}
-    )
-    assert resp.status_code == 200
-    assert "Odyssey entries to make" in resp.text and "Draft case management order" in resp.text
-    assert "April 15, 2026" in resp.text and "May 15, 2026" in resp.text  # +30 / +60 days
-    assert "DRAFT" in resp.text and "Nothing was sent" in resp.text
-    case = _case(session)
-    assert case.diversion_agreed_at is not None
-    assert case.working_status != "In diversion"  # only the official feed can set that
 
 
 def test_unconfirmed_diversion_is_flagged_on_import(session):
@@ -190,7 +156,7 @@ def test_web_upload_shows_rejections(session, client):
     assert session.scalar(select(AuditLog).where(AuditLog.action == "upload")) is not None
 
 
-def test_review_queue_attach_verifies_submission(session, client):
+def test_unmatched_find_answers_show_on_the_judge_case_page(session, client):
     import_rows(session, [row(1)])
     client.post(
         "/find",
@@ -201,27 +167,11 @@ def test_review_queue_attach_verifies_submission(session, client):
             "last_name": "Nobody",
         },
     )
-    csrf = login(client, "facilitator")
-    sub = session.scalar(select(FallbackSubmission))
-    assert "Nobody" in client.get("/staff/review").text
-    party = next(p for p in _case(session).parties if p.role == TENANT)
-    client.post(
-        f"/staff/review/{sub.id}",
-        data={"action": "attach", "party_id": party.id, "csrf_token": csrf},
-    )
-    session.expire_all()
-    assert session.get(FallbackSubmission, sub.id).status == "attached"
-    assert _case(session).working_status == "Partial response"
-
-
-def test_qr_and_letter(session, client):
-    import_rows(session, [row(1)])
-    login(client, "facilitator")
-    party = next(p for p in _case(session).parties if p.role == TENANT)
-    png = client.get(f"/staff/parties/{party.id}/qr.png")
-    assert png.status_code == 200 and png.headers["content-type"] == "image/png"
-    letter = client.get(f"/staff/parties/{party.id}/letter").text
-    assert party.token in letter and "The other party cannot." in letter
+    assert session.scalar(select(FallbackSubmission)).status == "review"
+    login(client, "judge")
+    page = client.get(f"/staff/cases/{_case(session).id}").text
+    assert 'name entered "Nobody"' in page and "review queue" not in page
+    assert _case(session).working_status == "New"  # unmatched answers don't count
 
 
 def test_continuance_resorts_queue_in_web_view(session, client):
@@ -253,13 +203,14 @@ def test_admin_pages_render_and_are_admin_only(session, client):
         "/admin/training-log",
         "/admin/audit",
         "/admin/reports",
+        "/admin/letters",
     ):
         assert client.get(url).status_code == 200, url
     for gone in ("/admin/import", "/admin/policies", "/admin/users"):
         assert client.get(gone).status_code == 404, gone
-    for role in ("facilitator", "judge"):
-        login(client, role)
-        assert client.get("/admin/ml").status_code == 403, role
+    login(client, "judge")
+    for url in ("/admin/ml", "/admin/letters"):
+        assert client.get(url).status_code == 403, url
 
 
 def test_denied_restricted_view_is_logged(session, client):

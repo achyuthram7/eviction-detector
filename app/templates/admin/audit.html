@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block title %}Audit log{% endblock %}
+{% block help %}<p>Who did what and when: sign-ins, case views, uploads, retraining, approvals and printed letters. Use <em>Restricted cases only</em> to see who looked at confidential or sealed cases.</p>{% endblock %}
 {% block content %}
 <h1>Audit log</h1>
 <p><a href="/admin/audit">All</a> · <a href="/admin/audit?restricted=1">Restricted cases only</a></p>

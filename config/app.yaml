@@ -12,14 +12,15 @@ claim_cap: 10000
 # only: switch this off for anything else. DEMO_KEEP_DATES_CURRENT=false also turns it off.
 demo_keep_dates_current: true
 
-# Show a "Try the prototype" guide on the home page, with the demo sign-ins and their passwords
-# for the active staff roles. Synthetic demo only: switch this off for anything else.
-# DEMO_GUIDE_ON_HOME=false also turns it off.
-demo_guide_on_home: true
+# Demo guide for first-time testers: the "Try the prototype" steps on the home page, the demo
+# sign-ins and passwords on the sign-in page, and a few trial case numbers with names on
+# "Find your case". Synthetic demo only: switch this off for anything else (it shows real case
+# numbers and names). DEMO_GUIDE=false also turns it off.
+demo_guide: true
 
-# Staff roles that can sign in. The judge reviews cases; the admin uploads data and manages the
-# model. The facilitator is paused while the court-facing casework is on hold; to turn it back
-# on, list all three: [facilitator, judge, admin]. (The clerk role was removed.)
+# Staff roles that can sign in. The judge reviews cases; the admin uploads data, manages the
+# model and prints the party letters. Leave one out to pause it. (The clerk and facilitator
+# roles were removed.)
 # The ACTIVE_STAFF_ROLES environment variable (comma-separated) overrides this list.
 active_staff_roles: [judge, admin]
 

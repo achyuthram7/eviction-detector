@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block title %}ML dashboard{% endblock %}
+{% block help %}<p>A summary of the model in use: how accurate it is against its targets (green on target, amber close, red below), where the High and Medium lines sit, how open cases spread across the bands, and what each factor adds or takes away. To change the model, upload closed cases and use <em>Retrain</em>.</p>{% endblock %}
 {% block content %}
 <h1>ML dashboard</h1>
 {% if not model %}

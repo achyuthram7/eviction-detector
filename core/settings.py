@@ -31,11 +31,10 @@ class Settings:
     public_base_url: str
     active_staff_roles: frozenset[str]
     demo_keep_dates_current: bool
-    demo_guide_on_home: bool
+    demo_guide: bool
     app: dict
     scoring: dict
     synthetic: dict
-    diversion: dict
 
     @property
     def model_path(self) -> Path:
@@ -85,13 +84,10 @@ def get_settings() -> Settings:
         demo_keep_dates_current=_flag(
             os.environ.get("DEMO_KEEP_DATES_CURRENT"), app.get("demo_keep_dates_current", False)
         ),
-        demo_guide_on_home=_flag(
-            os.environ.get("DEMO_GUIDE_ON_HOME"), app.get("demo_guide_on_home", False)
-        ),
+        demo_guide=_flag(os.environ.get("DEMO_GUIDE"), app.get("demo_guide", False)),
         app=app,
         scoring=load_yaml("scoring.yaml"),
         synthetic=load_yaml("synthetic.yaml"),
-        diversion=load_yaml("diversion_checklist.yaml"),
     )
 
 

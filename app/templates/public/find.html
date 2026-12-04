@@ -1,8 +1,24 @@
 {% extends "base.html" %}
 {% block title %}{{ t('find_title') }}{% endblock %}
 {% block container_class %} narrow{% endblock %}
+{% block help %}
+<p>{{ t('help_find') }}</p>
+{% if trial_cases %}
+<p class="help-sub"><strong>{{ t('trial_title') }}.</strong> {{ t('trial_intro') }}</p>
+<div class="table-wrap">
+  <table class="trial-cases">
+    <thead><tr><th>{{ t('trial_case') }}</th><th>{{ t('trial_tenant') }}</th><th>{{ t('trial_landlord') }}</th></tr></thead>
+    <tbody>
+    {% for c in trial_cases %}<tr><td><code>{{ c.case_number }}</code></td><td>{{ c.tenant_last }}</td><td>{{ c.landlord }}</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</div>
+<p class="muted">{{ t('trial_landlord_note') }}</p>
+{% endif %}
+{% endblock %}
 {% block content %}
-{# This page never shows case details, whatever is entered. #}
+{# This page never shows case details based on what is entered. The demo trial list
+   (config/app.yaml: demo_guide) is the same for everyone. #}
 {% with heading=t('find_title'), intro=t('find_intro') %}{% include "public/_intake_head.html" %}{% endwith %}
 <form method="post" action="/find" class="intake" data-required-msg="{{ t('err_required') }}">
   <input type="hidden" name="timing_id" value="{{ timing_id or '' }}">
@@ -19,7 +35,7 @@
     </div>
     <div class="field{% if errors.get('case_number') %} has-error{% endif %}">
       <label for="f-case_number">{{ t('q_case_number') }}</label>
-      <input id="f-case_number" name="case_number" autocomplete="off" maxlength="40" value="{{ entered.get('case_number', '') }}" placeholder="97K01-2611-EV-000123" required
+      <input id="f-case_number" name="case_number" autocomplete="off" maxlength="40" value="{{ entered.get('case_number', '') }}" required
              pattern="\s*[0-9]{2}[A-Za-z][0-9]{2}-[0-9]{4}-[Ee][Vv]-[0-9]{6}\s*" data-pattern-msg="{{ t('err_case_number_format') }}"{% if errors.get('case_number') %} aria-invalid="true" aria-describedby="err-case_number"{% endif %}>
       {% if errors.get('case_number') %}<p class="error" id="err-case_number">{{ t(errors.get('case_number')) }}</p>{% endif %}
     </div>
