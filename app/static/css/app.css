@@ -118,6 +118,11 @@ tr:hover td { background: #fafbfc; }
 .grid { display: grid; gap: 1rem; grid-template-columns: 1fr; }
 .panel { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 0.75rem 1rem; }
 .panel h2 { margin-top: 0.25rem; }
+.try-it { margin-top: 1rem; }
+.try-it .table-wrap { margin: 0.5rem 0 0.75rem; }
+.logins code { font-family: ui-monospace, Consolas, monospace; font-size: 0.88rem; background: #f3f4f6; padding: 0.05rem 0.35rem; border-radius: 4px; white-space: nowrap; }
+.try-steps { padding-left: 1.3rem; margin-bottom: 0.25rem; }
+.try-steps li { margin: 0.4rem 0; }
 .reasons { padding-left: 1.2rem; }
 .kv { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 0.25rem 1rem; }
 .kv dt { color: var(--muted); }
@@ -135,6 +140,12 @@ tr:hover td { background: #fafbfc; }
   .queue tr { display: block; border-bottom: 2px solid var(--border); padding: 0.4rem 0; }
   .queue td { display: flex; justify-content: space-between; gap: 1rem; border: 0; padding: 0.2rem 0.6rem; }
   .queue td::before { content: attr(data-label); font-weight: 600; color: var(--muted); }
+  .logins thead { display: none; }
+  .logins tr { display: block; border-bottom: 1px solid var(--border); padding: 0.4rem 0; }
+  .logins td { display: flex; justify-content: space-between; gap: 1rem; border: 0; padding: 0.15rem 0.6rem; }
+  .logins td::before { content: attr(data-label); font-weight: 600; color: var(--muted); }
+  .logins td.can { display: block; }
+  .logins td.can::before { display: block; }
 }
 @media (min-width: 760px) {
   h1 { font-size: 1.8rem; }

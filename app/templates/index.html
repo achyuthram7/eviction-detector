@@ -3,6 +3,41 @@
 {% block content %}
 <h1>Eviction Settlement Opportunity Detector</h1>
 <p class="lead">A prototype court tool that helps staff reach parties early, so diversion (mediation, payment plans, agreed move-outs, rental assistance) can be offered before the first hearing.</p>
+{% if demo_logins %}
+{% set roles = demo_logins | map(attribute='role') | list %}
+{% set role_labels = {'judge': 'Judge', 'admin': 'Admin', 'facilitator': 'Facilitator'} %}
+{% set can = {
+  'judge': "Read-only call queue and case pages: both parties' answers, the reasons and earlier scores.",
+  'admin': 'ML dashboard, case uploads, retraining with approval, training log, audit log and reports.',
+  'facilitator': 'Call log, status actions and the diversion checklist.',
+} %}
+<section class="panel try-it" aria-labelledby="try-it-title">
+  <h2 id="try-it-title">Try the prototype</h2>
+  <p>Every case, name and outcome here is synthetic, so type anything you like. The site goes back to its demo data after about 15 minutes without visitors.</p>
+  <div class="table-wrap">
+    <table class="logins">
+      <thead><tr><th>Sign in as</th><th>Username</th><th>Password</th><th>What you can do</th></tr></thead>
+      <tbody>
+      {% for u in demo_logins %}
+        <tr><td data-label="Sign in as"><strong>{{ role_labels.get(u.role, u.role) }}</strong></td><td data-label="Username"><code>{{ u.username }}</code></td><td data-label="Password"><code>{{ u.password }}</code></td><td class="can" data-label="What you can do">{{ can.get(u.role, '') }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <ol class="try-steps">
+    {% if 'judge' in roles %}
+    <li><strong>See the court side.</strong> Choose <em>Court staff</em> below and sign in as the judge. Sort or filter the call queue, open a case, and note its case number and the tenant's last name.</li>
+    {% endif %}
+    <li><strong>Answer as the tenant.</strong> In a new tab, open <a href="/find">Find your case</a>, enter {% if 'judge' in roles %}that case number and the tenant's last name{% else %}a case number and a last name{% endif %}, and answer the questions. Try "Not sure", leaving a required question blank, or Español. A badly formatted case number gets an error; a well-formed one always gets the same thank-you, so the page never reveals whether a case exists.</li>
+    {% if 'judge' in roles %}
+    <li><strong>Check the result.</strong> Back in the judge's tab, reload the case page: your answers are there, with an updated chance and reasons.</li>
+    {% endif %}
+    {% if 'admin' in roles %}
+    <li><strong>See the admin side.</strong> Sign out, then sign in as the admin for the ML dashboard, uploads, retraining and the training log. Uploads need the sample CSV files; ask the team for them.</li>
+    {% endif %}
+  </ol>
+</section>
+{% endif %}
 <div class="cards">
   <a class="card-link" href="/login">
     <strong>Court staff</strong>

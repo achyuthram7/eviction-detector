@@ -11,6 +11,7 @@ from fastapi.templating import Jinja2Templates
 from app.i18n import translator
 from core import constants
 from core.queue import SORT_DEFAULT_DIR, SORTS
+from core.settings import get_settings
 from core.status import diversion_dates
 
 APP_DIR = Path(__file__).resolve().parent
@@ -56,6 +57,7 @@ def render(request: Request, name: str, *, status_code: int = 200, **context):
     lang = context.setdefault("lang", "en")
     context.setdefault("t", translator(lang))
     context.setdefault("user", getattr(request.state, "user", None))
+    context.setdefault("demo_guide", get_settings().demo_guide_on_home)
     context.setdefault(
         "csrf_token", request.session.get("csrf") if "session" in request.scope else None
     )

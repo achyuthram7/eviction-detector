@@ -17,5 +17,5 @@
   </div>
   <button class="btn primary" type="submit">Sign in</button>
 </form>
-<p class="muted">Demo accounts are listed in the README (synthetic data only).</p>
+<p class="muted">{% if demo_guide %}Demo sign-ins are listed on the <a href="/">home page</a>{% else %}Demo accounts are listed in the README{% endif %} (synthetic data only).</p>
 {% endblock %}

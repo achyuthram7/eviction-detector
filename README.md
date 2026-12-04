@@ -71,6 +71,10 @@ everything the demo below needs. `make seed` alone takes about 25 seconds.
 
 Passwords are stored as scrypt hashes. Change `SECRET_KEY` before sharing a demo.
 
+The home page shows these sign-ins, for the roles that are switched on, in a short *Try the
+prototype* guide for first-time visitors. Turn it off with `demo_guide_on_home: false` in
+`config/app.yaml` or `DEMO_GUIDE_ON_HOME=false`; do that for anything but the synthetic demo.
+
 The clerk role was removed in December 2026; old clerk accounts are switched off. The
 facilitator is paused while the court-facing casework is on hold: paused accounts get a message
 at sign-in and any open session is signed out. To turn it back on, add `facilitator` to

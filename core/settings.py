@@ -31,6 +31,7 @@ class Settings:
     public_base_url: str
     active_staff_roles: frozenset[str]
     demo_keep_dates_current: bool
+    demo_guide_on_home: bool
     app: dict
     scoring: dict
     synthetic: dict
@@ -83,6 +84,9 @@ def get_settings() -> Settings:
         active_staff_roles=frozenset(r.strip().lower() for r in roles if r.strip()) & set(ROLES),
         demo_keep_dates_current=_flag(
             os.environ.get("DEMO_KEEP_DATES_CURRENT"), app.get("demo_keep_dates_current", False)
+        ),
+        demo_guide_on_home=_flag(
+            os.environ.get("DEMO_GUIDE_ON_HOME"), app.get("demo_guide_on_home", False)
         ),
         app=app,
         scoring=load_yaml("scoring.yaml"),

@@ -40,6 +40,7 @@ from core.intake import (
 )
 from core.models import LandlordPolicy
 from core.settings import get_settings
+from core.users import DEMO_USERS
 
 router = APIRouter()
 
@@ -70,7 +71,14 @@ def _closed(request: Request, lang: str):
 
 @router.get("/")
 def index(request: Request):
-    return render(request, "index.html")
+    settings = get_settings()
+    # Demo sign-ins for the "Try the prototype" guide: only roles that can sign in right now.
+    logins = [
+        {"role": role, "username": username, "password": password}
+        for username, _display, role, password in DEMO_USERS
+        if settings.demo_guide_on_home and role in settings.active_staff_roles
+    ]
+    return render(request, "index.html", demo_logins=logins)
 
 
 # --- token intake -----------------------------------------------------------------------------
