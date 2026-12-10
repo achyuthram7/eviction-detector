@@ -389,8 +389,15 @@ def audit_log(
             )
         ).all()
     )
+    # Case numbers link back here, filtered to that case: the admin has no case pages.
+    case = db.get(Case, case_id) if case_id else None
     return render(
-        request, "admin/audit.html", entries=entries, numbers=numbers, restricted=bool(restricted)
+        request,
+        "admin/audit.html",
+        entries=entries,
+        numbers=numbers,
+        restricted=bool(restricted),
+        case=case,
     )
 
 

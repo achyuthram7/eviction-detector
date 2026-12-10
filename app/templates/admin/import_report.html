@@ -32,5 +32,13 @@
 </table></div>
 {% else %}<p>No mismatches.</p>{% endif %}
 {% if hidden_flags %}<p class="muted">{{ hidden_flags }} flag(s) concern restricted cases you cannot see.</p>{% endif %}
-<p><a class="btn" href="/staff/queue">Go to the call queue</a></p>
+{# The admin has no call queue: point to the next step for this kind of upload. Command-line and
+   seed imports have no kind (they can mix open and closed cases), so they get no button. #}
+{% if run.kind == 'closed' %}
+<p class="muted">Scores don't change until a new model is trained on these cases and approved.</p>
+<p><a class="btn" href="/admin/retrain">Retrain the model</a></p>
+{% elif run.kind == 'new' %}
+<p class="muted">The new cases are scored and already in the judge's call queue. To mail letters to the ones that need outreach, use Links &amp; letters.</p>
+<p><a class="btn" href="/admin/letters">Open Links &amp; letters</a></p>
+{% endif %}
 {% endblock %}

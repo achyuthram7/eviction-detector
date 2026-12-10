@@ -94,6 +94,47 @@ def test_upload_page_shows_when_each_upload_is_due(session, client):
     assert "Due: the last upload was 20 days ago." in client.get("/admin/uploads").text
 
 
+def test_upload_report_points_to_the_next_step_not_the_call_queue(session, client):
+    csrf = login(client, "admin")  # the admin has no call queue, so never send them there
+    closed = client.post(
+        "/admin/uploads/closed",
+        data={"csrf_token": csrf},
+        files={"file": ("closed.csv", csv_bytes(_closed_rows(3)), "text/csv")},
+    ).text
+    assert "Upload report: closed.csv" in closed and "/staff/queue" not in closed
+    assert "Retrain the model</a>" in closed and "Open Links &amp; letters" not in closed
+    new = client.post(
+        "/admin/uploads/new",
+        data={"csrf_token": csrf},
+        files={"file": ("new.csv", csv_bytes([row(1)]), "text/csv")},
+    ).text
+    assert "Upload report: new.csv" in new and "/staff/queue" not in new
+    assert "Open Links &amp; letters</a>" in new and "Retrain the model</a>" not in new
+    seeded = import_csv(session, csv_bytes([row(2)]), filename="seed.csv")  # no kind: no button
+    session.commit()
+    page = client.get(f"/admin/imports/{seeded.id}").text
+    assert "Upload report: seed.csv" in page and "/staff/queue" not in page
+    assert "Retrain the model</a>" not in page and "Open Links &amp; letters</a>" not in page
+
+
+# --- audit log --------------------------------------------------------------------------------
+
+
+def test_audit_log_case_links_open_that_cases_entries(session, client):
+    import_rows(session, [row(1), row(2)])
+    first, second = "97K01-2603-EV-000001", "97K01-2603-EV-000002"
+    ids = {n: session.scalar(select(Case.id).where(Case.case_number == n)) for n in (first, second)}
+    login(client, "judge")
+    for case_id in ids.values():
+        client.get(f"/staff/cases/{case_id}")
+    login(client, "admin")  # the admin can't open case pages, so the links stay on the audit log
+    page = client.get("/admin/audit").text
+    assert f'href="/admin/audit?case_id={ids[first]}"' in page and "/staff/cases/" not in page
+    one = client.get(f"/admin/audit?case_id={ids[first]}").text
+    assert f"Showing entries for case <strong>{first}</strong>" in one
+    assert "view case" in one and second not in one
+
+
 # --- retraining -------------------------------------------------------------------------------
 
 
