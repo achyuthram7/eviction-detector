@@ -11,3 +11,5 @@ data/synthetic
 data/ground_truth
 reports/*
 !reports/.gitkeep
+# Trial files for trying the upload page by hand; the app never reads them.
+trial_uploads

@@ -116,7 +116,8 @@ A presenter version with talking points is in [docs/DEMO_SCRIPT.md](docs/DEMO_SC
    curve, expert agreement and median intake time.
 
 The `data/demo/*.csv` files in the repository are example exports from when the demo was
-generated. Make your own upload files for the live site: its demo data is rebuilt on every deploy.
+generated. For steps 2 to 4, use the trial files in [trial_uploads/](trial_uploads/): two new-case
+files and two closed-case files, with step-by-step instructions.
 
 ## Tests and evaluation commands
 
@@ -200,6 +201,7 @@ config/   YAML settings (see above)
 data/     generated data (git-ignored) and demo import files (committed)
 tests/    pytest suite (tests/test_scenarios.py = section G)
 docs/     ARCHITECTURE.md, MODEL_CARD.md, DEMO_SCRIPT.md
+trial_uploads/  trial CSV files for the admin Uploads page (not used by the app)
 ```
 
 ## Limitations and next steps
