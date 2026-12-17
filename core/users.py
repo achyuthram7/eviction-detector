@@ -29,7 +29,7 @@ def create_demo_users(session: Session) -> list[User]:
             )
             session.add(user)
         users.append(user)
-    # Accounts for roles that no longer exist (the old clerk and facilitator) are switched off.
+    # Accounts whose role no longer exists are switched off.
     for user in session.scalars(select(User).where(User.role.not_in(ROLES))):
         user.active = False
     session.flush()

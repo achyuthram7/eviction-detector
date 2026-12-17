@@ -133,7 +133,7 @@ def build() -> str:
         "- Synthetic outcome mix and effect sizes are placeholders "
         "(`config/synthetic.yaml`); replace with Indiana's published shares before drawing "
         "conclusions.\n"
-        "- The Odyssey checklist, order text, retention period and restriction rules are "
+        "- The retention period and restriction rules are "
         "placeholders pending court confirmation (PLAN.md section 14B).\n"
         "- Next step: a silent pilot on real court data, scoring cases without acting on the "
         "scores, then comparing against recorded outcomes."

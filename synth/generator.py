@@ -28,7 +28,6 @@ from core.constants import (
     AGREED_MOVE_OUT,
     DISMISSAL_ON_PAYMENT,
     PAY_AND_STAY,
-    TERMINAL_EVENTS,
 )
 
 RESOLVED_CODES = (
@@ -1056,7 +1055,3 @@ def _malformed_rows(world: World) -> None:
             filing_date="",
         )
     ]
-
-
-def is_terminal_event(event: str) -> bool:
-    return event in TERMINAL_EVENTS

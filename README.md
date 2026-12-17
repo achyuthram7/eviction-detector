@@ -77,11 +77,9 @@ all three off with `demo_guide: false` or `DEMO_GUIDE=false`; do that for anythi
 synthetic demo, because it shows case numbers and names. Every page also has a short *How to use
 this page* box at the top (in English and Spanish on the tenant and landlord pages).
 
-The clerk and facilitator roles were removed in December 2026, along with the facilitator's
-casework (call log entry, status changes, diversion checklist, review queue); old accounts are
-switched off. The admin now prints the party letters. To pause a remaining role, leave it out of
-`active_staff_roles` in `config/app.yaml` (or `ACTIVE_STAFF_ROLES`): paused accounts get a message
-at sign-in and any open session is signed out.
+To pause a role, leave it out of `active_staff_roles` in `config/app.yaml` (or
+`ACTIVE_STAFF_ROLES`): paused accounts get a message at sign-in and any open session is signed
+out.
 
 **Data on the free Render plan is temporary.** After about 15 minutes without visitors, and on
 every deploy, the site starts again from the demo data built into the image: uploads, retrained
@@ -210,8 +208,7 @@ docs/     ARCHITECTURE.md, MODEL_CARD.md, DEMO_SCRIPT.md
   learning mechanism behaves as intended. They say nothing about real-world accuracy. The outcome
   mix and effect sizes are placeholders; replace them with Indiana's published *Methods of
   Disposition* shares for EV cases.
-- **Court procedure placeholders** (PLAN.md §14B): Odyssey checklist and order text,
-  dismissal-to-status mapping, calendar vs. court days, retention period, restriction trigger,
+- **Court procedure placeholders** (PLAN.md §14B): dismissal-to-status mapping, calendar vs. court days, retention period, restriction trigger,
   and use of sealed cases in aggregate training. All of these need court confirmation.
 - **Recall ≥ 0.95 makes the High tier broad** (most cases). The false positive rate is the cost;
   the learning report shows how it moves with more data.

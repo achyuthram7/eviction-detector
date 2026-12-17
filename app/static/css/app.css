@@ -86,7 +86,6 @@ fieldset.has-error { border-left: 3px solid var(--danger); padding-left: 0.6rem;
 }
 .btn.primary { background: var(--accent); color: #fff; width: 100%; }
 .btn.small { padding: 0.3rem 0.6rem; min-height: 0; font-size: 0.88rem; }
-.btn.danger { border-color: var(--danger); color: var(--danger); }
 
 .answers { margin: 0; }
 .answers > div { display: grid; grid-template-columns: 1fr; padding: 0.45rem 0; border-bottom: 1px solid var(--border); }
@@ -140,8 +139,6 @@ table.letters tr.case-start td { border-top: 2px solid var(--border); }
 .copybox { white-space: pre-wrap; background: #f3f4f6; border: 1px dashed var(--border); padding: 0.75rem; border-radius: 6px; font-family: ui-monospace, Consolas, monospace; font-size: 0.88rem; }
 .checklist li { margin: 0.3rem 0; }
 .notice { background: var(--warn-bg); border: 1px solid var(--warn-border); padding: 0.5rem 0.75rem; border-radius: 6px; }
-.flash { background: #e7f6ec; border: 1px solid var(--ok); padding: 0.5rem 0.75rem; border-radius: 6px; margin-bottom: 0.75rem; }
-.inline-form { display: grid; gap: 0.5rem; grid-template-columns: 1fr; }
 .qr img { width: 180px; height: 180px; image-rendering: pixelated; }
 
 /* Phones: stack table rows as cards */
@@ -164,7 +161,6 @@ table.letters tr.case-start td { border-top: 2px solid var(--border); }
   .answers > div { grid-template-columns: 1fr 1fr; gap: 1rem; }
   .grid.two { grid-template-columns: 1fr 1fr; }
   .grid.three { grid-template-columns: 2fr 1fr; }
-  .inline-form { grid-template-columns: repeat(4, 1fr); align-items: end; }
 }
 @media print {
   .nav, .footer .no-print, .no-print, .help-box { display: none !important; }
@@ -173,9 +169,6 @@ table.letters tr.case-start td { border-top: 2px solid var(--border); }
   .banner { position: static; }
   body { background: #fff; }
 }
-.full-row { grid-column: 1 / -1; }
-.checklist .choice { align-items: flex-start; gap: 0.4rem; }
-.checklist .choice input { margin-top: 0.3rem; }
 .inline-form-row { display: inline-block; margin: 0 0.5rem 0.5rem 0; }
 
 /* --- Admin: colored status feedback (green = on target, amber = watch, red = act) --- */

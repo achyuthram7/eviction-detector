@@ -28,9 +28,9 @@ After each milestone: run `make test` and `ruff`, fix failures, summarize the ch
 | # | Milestone | Main deliverables | Scenario tests (§5.G) that must pass at the end |
 |---|---|---|---|
 | **M1** | Data model, synthetic generator, import/sync | repo scaffold (`git init`, `pyproject.toml`, ruff, pytest, `manage.py`, `Makefile`, config YAMLs); SQLAlchemy models; `synth/` generator (history, live docket, `day1.csv`, `day2.csv`, separate ground-truth file); importer with validation, idempotent upserts, import report, reconciliation; working-status state machine | Malformed row / wrong case type · Same file imported twice · Continuance (new hearing date; queue sort function) · Dismissal before hearing · Diversion stay (30/60-day dates) · Case sealed (restricted flag set) |
-| **M2** | Token links, QR codes, both intakes | token + QR generation; tenant and landlord intake (EN/ES, disclosure first, timing capture); resubmission updates; multiple tenants; fallback lookup + staff review queue; landlord standing policy (portfolio link) and automatic application | Token link submit · Non-party fallback → review queue · Same token twice · Two tenants answer differently · Standing policy + new filing · Tenant views own intake (never sees landlord answers, and vice versa) |
+| **M2** | Token links, QR codes, both intakes | token + QR generation; tenant and landlord intake (EN/ES, disclosure first, timing capture); resubmission updates; multiple tenants; fallback lookup (unmatched answers listed on the judge's case page); landlord standing policy (portfolio link) and automatic application | Token link submit · Non-party fallback → kept for review · Same token twice · Two tenants answer differently · Standing policy + new filing · Tenant views own intake (never sees landlord answers, and vice versa) |
 | **M3** | Predictor (both layers) and explanations | as-of feature builder (shared by app and eval); LR training + threshold selection → `data/model/model.json`; Layer 2 rules; tiers, pathway, confidence, reasons; rescoring on import, intake and policy change | Neither party responds → "No response — needs outreach" · Repair problems → Legal-aid flag shown with result · plus as-of leakage unit tests |
-| **M4** | Dashboard, roles, statuses, checklist, restricted cases, audit | login + roles; queue (sort, HTMX filters); case page; call log; working-status actions; "Both agreed to diversion" checklist + draft order; restricted-case hiding + badge; audit log; `make purge` | Judge views case (both answers + reasons) · Sealed case hidden from clerk and judge views · Restricted case opened → audit log · Continuance re-sorts the queue (end-to-end) |
+| **M4** | Dashboard, roles, statuses, restricted cases, audit | login + roles (judge, admin); queue (sort, HTMX filters); read-only case page; restricted-case hiding + badge; audit log; `make purge` | Judge views case (both answers + reasons) · Sealed case hidden from the judge's views · Restricted case opened → audit log · Continuance re-sorts the queue (end-to-end) |
 | **M5** | Evaluation scripts and reports | `eval-model`, `eval-learning`, `expert-pack`, `expert-compare`, usability report, `reports/summary.md` | all of the above (regression) |
 | **M6** | README, docs, Docker, polish | README (incl. 5-minute demo script), `docs/ARCHITECTURE.md`, `docs/MODEL_CARD.md`, `docs/DEMO_SCRIPT.md`, Dockerfile, compose, `.env.example`; banner/offline tests; walk the demo script end to end | all 16 + banner-on-every-page test + no-external-URL test |
 
@@ -49,11 +49,14 @@ After each milestone: run `make test` and `ruff`, fix failures, summarize the ch
 │   ├── i18n.py   i18n/en.yaml  i18n/es.yaml
 │   ├── routes/
 │   │   ├── public.py             /r/{token} intake, /find fallback, /policy/{token}
-│   │   ├── staff.py              queue, case page, call log, status actions, diversion checklist, QR/letter
-│   │   └── admin.py              import + report, reconciliation, review queue, policies, audit log, users
-│   ├── templates/                base.html (banner), login, queue (+ _rows partial), case, checklist,
-│   │                             intake_tenant, intake_landlord, policy, find, done, letter, import_report,
-│   │                             review_queue, audit, reports
+│   │   ├── staff.py              judge: call queue and read-only case page
+│   │   ├── admin.py              admin: ML dashboard, uploads + import report, retraining, training log,
+│   │   │                         audit log, reports
+│   │   └── outreach.py           admin: Links & letters (party links, QR codes, printable letters)
+│   ├── templates/                base.html (banner), index, login, error; public/ (intake_tenant,
+│   │                             intake_landlord, policy, find, done, message); staff/ (queue + rows
+│   │                             partial, case); admin/ (ml, uploads, import_report, retrain,
+│   │                             training_log, letters, letter, audit, reports)
 │   └── static/css/app.css  static/js/htmx.min.js (vendored, pinned)
 ├── core/
 │   ├── settings.py  clock.py  db.py  models.py
@@ -65,17 +68,18 @@ After each milestone: run `make test` and `ruff`, fix failures, summarize the ch
 │   ├── features.py               as-of base features (used by app AND eval)
 │   ├── model.py                  train / save / load / predict base LR, threshold selection
 │   ├── scoring.py                Layer 2, tiers, pathway, confidence, reasons
-│   ├── diversion.py              checklist + draft order text from config
+│   ├── scoring_service.py        rescoring and score history
+│   ├── training.py               retraining with the champion-vs-challenger check and approval
+│   ├── pipeline.py  parties.py   rescoring after import or answers; party rows and tokens
 │   ├── retention.py              purge + aggregate counts
-│   └── audit.py
+│   └── audit.py  users.py        audit log; demo judge and admin accounts
 ├── synth/
 │   ├── generator.py              history + live docket + intake answers + ground truth
-│   └── demo_files.py             day1.csv / day2.csv
+│   └── seed.py  seed_intake.py   build the demo database, day1.csv / day2.csv and demo answers
 ├── config/
 │   ├── app.yaml                  case-number regex, claim cap, roles, restriction rules, retention days, disposition map
 │   ├── scoring.yaml              Layer 2 weights, gap %, tier/recall targets, confidence rules, reason templates
-│   ├── synthetic.yaml            volumes, PLACEHOLDER outcome mix, effect sizes, noise, seeds
-│   └── diversion_checklist.yaml  PLACEHOLDER Odyssey checklist items + draft order template
+│   └── synthetic.yaml            volumes, PLACEHOLDER outcome mix, effect sizes, noise, seeds
 ├── data/
 │   ├── demo/day1.csv  demo/day2.csv          (committed)
 │   └── synthetic/  ground_truth/  model/  app.db   (git-ignored)
@@ -100,7 +104,7 @@ SQLAlchemy rather than SQLModel, since it's the more conventional choice. Schema
 
 | Table | Key columns | Notes |
 |---|---|---|
-| `users` | id, username, display_name, role (clerk/facilitator/judge/admin), password_hash, active | scrypt hash + per-user salt |
+| `users` | id, username, display_name, role (judge/admin), password_hash, active | scrypt hash + per-user salt |
 | `plaintiffs` | plaintiff_id (PK, hashed from feed), label, portfolio_token | label is a synthetic display name |
 | `landlord_policies` | plaintiff_id (unique), accepts_plan, max_plan_months, min_to_dismiss_pct, waive_late_fees, waive_attorney_fees, extend_moveout_days, goal, willing_to_mediate, updated_at | standing policy, one per plaintiff |
 | `cases` | id, case_number (unique), court_id, case_type, filing_date, amount_claimed, amount_is_placeholder, **first_hearing_datetime**, hearing_datetime, plaintiff_id, plaintiff_attorney, defendant_count, mailing_address, latest_event, latest_event_date, disposition_type, disposition_date, confidential_flag, sealed_flag, is_restricted, working_status, settled_subtype, stay_start_date, diversion_agreed_at, row_hash, first_import_id, last_import_id | `row_hash` = hash of the normalized feed fields, which is how idempotency works. `first_hearing_datetime` is kept for the as-of rule. |
@@ -108,7 +112,7 @@ SQLAlchemy rather than SQLModel, since it's the more conventional choice. Schema
 | `tenant_responses` | party_id (**unique**), case_id, source (token/fallback), verified, language, believed_owed, pay_30d, pay_monthly, assistance_status, assistance_amount, wants (stay/move), move_time_days, repair_issues, retaliation_concern, notice_dispute, payment_dispute, legal_aid, willing_mediator, consent_text, consent_call, preferred_language, started_at, submitted_at, updated_at, revision | unique per party → resubmission updates. `revision` counts the resubmissions. |
 | `landlord_responses` | party_id (**unique**), case_id, source (token/policy/fallback), amount_owed_now, fees_included, accepts_plan, max_plan_months, min_to_dismiss, waive_late_fees, waive_attorney_fees, extend_moveout, extend_moveout_days, goal, willing_mediator, started_at, submitted_at, updated_at, revision | a case-specific answer overrides a policy-sourced one |
 | `intake_timings` | id, party_id, role, language, opened_at, submitted_at, is_synthetic | one row per form open, for the usability report. Seeded rows are flagged synthetic. |
-| `fallback_submissions` | id, role_claimed, case_number_entered, last_name_entered, answers_json, matched_party_id (nullable), status (matched_unverified/review/attached/rejected), created_at, reviewed_by, reviewed_at | the staff review queue |
+| `fallback_submissions` | id, role_claimed, case_number_entered, last_name_entered, answers_json, matched_party_id (nullable), status (matched_unverified/review/attached/rejected), created_at, reviewed_by, reviewed_at | unattached answers are listed on the judge's case page |
 | `case_scores` | id, case_id, model_version, computed_at, base_prob, final_prob, potential, base_tier, pathway, confidence, legal_aid_flag, reasons_json, features_json, is_current | history is kept, and the dashboard reads `is_current` |
 | `status_history` | id, case_id, from_status, to_status, source (feed/staff/system), import_id, user_id, at, note | shown on the case page |
 | `feed_changes` | id, case_id, import_id, field, old_value, new_value | written only when a value really changes |
@@ -323,33 +327,29 @@ Every report opens with the required disclaimer: *"Results use synthetic data. T
 
 ## 10. Dashboard, roles and permissions
 
-| Capability | clerk | facilitator | judge | admin |
-|---|:-:|:-:|:-:|:-:|
-| Queue + case pages (unrestricted cases) | ✓ | ✓ | ✓ (read-only) | ✓ |
-| Restricted cases (with "Restricted" badge) | hidden | ✓ | hidden | ✓ |
-| Both parties' answers + score reasons | ✓ | ✓ | ✓ | ✓ |
-| Call log, next action, status actions (Invited / Referred / No settlement) | ✓ | ✓ | – | ✓ |
-| "Both agreed to diversion" checklist + draft order | ✓ | ✓ | – | ✓ |
-| Import feed files, view import / reconciliation reports | ✓ | – | – | ✓ |
-| Fallback review queue | ✓ | ✓ | – | ✓ |
-| Landlord policies, users, audit log, reports page | – | – | – | ✓ |
+| Capability | judge | admin |
+|---|:-:|:-:|
+| Call queue + read-only case pages (unrestricted cases) | ✓ | – |
+| Both parties' answers, score reasons and earlier scores | ✓ | – |
+| Restricted cases | hidden | on Links & letters, with a "Restricted" badge |
+| Party links, QR codes and printable letters (Links & letters) | – | ✓ |
+| Upload new and closed cases, import and reconciliation reports | – | ✓ |
+| ML dashboard, retraining with approval, training log | – | ✓ |
+| Audit log, reports page | – | ✓ |
 
-- **Hiding** is enforced in the query layer, not just the templates: for a clerk or judge, a restricted case doesn't appear in lists **and** its direct URL returns 404.
+- **Hiding** is enforced in the query layer, not just the templates: for the judge, a restricted case doesn't appear in lists **and** its direct URL returns 404.
 - **Audit:** every case view writes an `audit_log` row with who, when, role and whether the case was restricted.
 - **Queue:**
   - Columns are as in the brief.
   - Default sort is days to hearing ascending, then potential, then p_final. Past-due hearings are marked.
   - HTMX filters cover working status, potential and pathway. Terminal cases are hidden unless "show closed" is ticked.
-- **Diversion checklist:** the items and the draft order text come from `config/diversion_checklist.yaml`, filled with the case number and the 30-, 60- and 90-day dates, and shown in copy boxes.
-  - Nothing is sent anywhere. Pressing the button records `diversion_agreed_at` and an audit entry. The status becomes *In diversion* only when the feed shows `diversion_stay`.
-  - **The shipped text is a clearly marked PLACEHOLDER (Q B1).**
 - **Party links:**
   - Each party gets `secrets.token_urlsafe(16)` (128-bit, never derived from the case number) in a link `{PUBLIC_BASE_URL}/r/{token}`.
-  - Staff can view the QR PNG and print a one-page invitation letter (EN/ES) per party.
+  - The admin can view the QR PNG and print a one-page invitation letter (EN/ES) per party, one at a time or in batches, on Links & letters.
   - A token stops accepting answers once the case is terminal, and then shows a neutral message.
 - **Fallback (`/find`):**
   - A single page asks for role, case number, last name **and** the intake answers together. It always returns the **same** neutral "Thank you — court staff will review this" page, so it reveals nothing, not even whether the case exists.
-  - A match attaches the answers as `source=fallback, verified=False`, labeled "Unverified" for staff. No match goes to the review queue.
+  - A match attaches the answers as `source=fallback, verified=False`, labeled "Unverified" for staff. Anything else is kept unattached and listed on the judge's case page.
   - Fallback answers never overwrite answers submitted through a token.
 - **Intake pages:**
   - The disclosure ("The judge and court staff can see your answers. The other party cannot.") is the first thing on the page, above question 1.
@@ -445,7 +445,7 @@ Every report opens with the required disclaimer: *"Results use synthetic data. T
 
 ### C. Defaults I'll use unless you object
 
-1. The landlord fallback (without `plaintiff_name`) always goes to the review queue.
+1. The landlord fallback (without `plaintiff_name`) is never attached to the case; it is kept and listed on the judge's case page.
 2. Several tenants: capacity = max across tenants; mediation = willing if any tenant is willing; disagreeing goals lower confidence.
 3. The standing policy stores the "minimum to dismiss" as a **% of amount owed**. The landlord intake gets an optional "fees included in amount owed ($)" field so fee waivers can bridge gaps.
 4. Pending assistance with an unknown amount counts as *bridgeable*, with confidence lowered by one point.
@@ -480,7 +480,10 @@ written but could not be run on the build machine, which has no Docker.
      intervals at this docket size.
 5. **Wider reconciliation flags.** Flags also fire when the feed decides a case staff were
    actively working (Partial response / Both responded), not only Referred.
-6. **Environment on the build machine.**
+6. **Staff roles are the judge and the admin.** The judge reads the call queue and case pages
+   without changing anything. The admin manages uploads, the model, the audit log and the party
+   links and letters.
+7. **Environment on the build machine.**
    - Windows' long-path limit and Smart App Control blocked compiled wheels in a venv inside
      the project folder.
    - The venv was therefore built on Anaconda's Python 3.13 at a short path.

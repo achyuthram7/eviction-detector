@@ -32,11 +32,9 @@ NO_SETTLEMENT = "No settlement"
 CLOSED = "Closed"
 STATUSES = (NEW, INVITED, PARTIAL, BOTH, REFERRED, IN_DIVERSION, SETTLED, NO_SETTLEMENT, CLOSED)
 TERMINAL_STATUSES = frozenset({SETTLED, NO_SETTLEMENT, CLOSED})
-STAFF_SETTABLE = (INVITED, REFERRED, NO_SETTLEMENT)
 
-# Roles. The clerk and facilitator roles were removed in December 2026: the court-facing
-# casework (call log, status changes, diversion checklist, review queue) is gone. The judge reviews
-# cases read-only; the admin manages the data, the model and the party links and letters.
+# Roles. The judge reviews cases read-only; the admin manages the data, the model and the party
+# links and letters.
 JUDGE = "judge"
 ADMIN = "admin"
 ROLES = (JUDGE, ADMIN)

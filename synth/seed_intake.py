@@ -11,7 +11,7 @@ from core import pipeline
 from core.constants import LANDLORD, TENANT
 from core.db import session_scope
 from core.intake import save_landlord_response, save_policy, save_tenant_response, submit_fallback
-from core.models import CallLog, Case, IntakeTiming, Plaintiff, User
+from core.models import CallLog, Case, IntakeTiming, Plaintiff
 from core.parties import ensure_portfolio_token
 
 
@@ -123,7 +123,6 @@ def apply_seed_payload(payload: dict) -> None:
             if matched is not None:
                 touched[matched.id] = matched
 
-        caller = session.scalar(select(User).where(User.username == "facilitator"))
         for call in payload["call_logs"]:
             case = cases.get(call["case_number"])
             if case is None:
@@ -131,7 +130,6 @@ def apply_seed_payload(payload: dict) -> None:
             session.add(
                 CallLog(
                     case_id=case.id,
-                    user_id=caller.id if caller else None,
                     at=_dt(call["at"]),
                     channel=call["channel"],
                     outcome=call["outcome"],

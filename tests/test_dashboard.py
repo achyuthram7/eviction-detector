@@ -69,27 +69,24 @@ def test_wrong_password_rejected(client):
     assert resp.status_code == 401
 
 
-def test_clerk_and_facilitator_roles_are_removed(session, client):
-    """No demo account for either, and an old account can't sign in and gets switched off."""
+def test_accounts_for_retired_roles_are_switched_off(session, client):
+    """An account whose role is no longer in ROLES can't sign in and gets switched off."""
     from core.constants import ROLES
     from core.models import User
     from core.security import hash_password
-    from core.users import DEMO_USERS, create_demo_users
+    from core.users import create_demo_users
 
-    for old_role in ("clerk", "facilitator"):
-        assert old_role not in ROLES and all(u[2] != old_role for u in DEMO_USERS)
-        old = User(
-            username=old_role, display_name="Old", role=old_role, password_hash=hash_password("x")
-        )
-        session.add(old)
-        session.commit()
-        resp = client.post("/login", data={"username": old_role, "password": "x"})
-        assert resp.status_code == 403 and "This account has been removed." in resp.text
+    assert "retired" not in ROLES
+    session.add(
+        User(username="old", display_name="Old", role="retired", password_hash=hash_password("x"))
+    )
+    session.commit()
+    resp = client.post("/login", data={"username": "old", "password": "x"})
+    assert resp.status_code == 403 and "This account has been removed." in resp.text
     create_demo_users(session)
     session.commit()
     session.expire_all()
-    for old_role in ("clerk", "facilitator"):
-        assert session.scalar(select(User).where(User.username == old_role)).active is False
+    assert session.scalar(select(User).where(User.username == "old")).active is False
 
 
 def test_csrf_required_for_staff_posts(session, client):
@@ -102,17 +99,13 @@ def test_judge_cannot_change_anything(session, client):
     csrf = login(client, "judge")
     case_id = _case(session).id
     assert client.post("/admin/retrain", data={"csrf_token": csrf}).status_code == 403
-    # The facilitator's casework actions are gone for everyone.
-    for url in (f"/staff/cases/{case_id}/calls", f"/staff/cases/{case_id}/status", "/staff/review"):
-        assert client.post(url, data={"csrf_token": csrf}).status_code in (404, 405), url
-    page = client.get(f"/staff/cases/{case_id}").text
-    assert "Read-only view" in page and "Log contact attempt" not in page
+    assert "Read-only view" in client.get(f"/staff/cases/{case_id}").text
 
 
 def test_staff_status_then_feed_override_flag(session):
     import_rows(session, [row(1)])
     case = _case(session)
-    case.staff_status = "Referred"  # set in an earlier version by the (removed) facilitator
+    case.staff_status = "Referred"  # a status set by court staff
     refresh_status(session, case, source="staff")
     session.commit()
     assert _case(session).working_status == "Referred"

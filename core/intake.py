@@ -584,9 +584,9 @@ def submit_fallback(
     The caller must show the same neutral page whatever happens here, so nothing about the
     case leaks. A tenant match attaches the answers as *unverified*, and a later lookup by the
     same tenant updates them. Answers the party gave through their link, or that staff verified,
-    are kept. Anything else is kept unattached, with status "review" (the staff review queue was
-    removed with the facilitator role). Landlord fallbacks are never attached (PLAN.md default
-    C1). Unattached answers show on the judge's case page (pending_submissions).
+    are kept. Anything else is kept unattached, with status "review". Landlord fallbacks are never
+    attached (PLAN.md default C1). Unattached answers show on the judge's case page
+    (pending_submissions).
     """
     role = role if role in (TENANT, LANDLORD) else TENANT
     number = (case_number or "").strip().upper()[:80]

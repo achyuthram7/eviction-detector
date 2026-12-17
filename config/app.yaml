@@ -19,8 +19,7 @@ demo_keep_dates_current: true
 demo_guide: true
 
 # Staff roles that can sign in. The judge reviews cases; the admin uploads data, manages the
-# model and prints the party letters. Leave one out to pause it. (The clerk and facilitator
-# roles were removed.)
+# model and prints the party letters. Leave one out to pause it.
 # The ACTIVE_STAFF_ROLES environment variable (comma-separated) overrides this list.
 active_staff_roles: [judge, admin]
 

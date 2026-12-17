@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
@@ -251,7 +251,3 @@ def call_list(
     if reverse:
         rows.reverse()
     return rows
-
-
-def days_until(when: datetime | None) -> int | None:
-    return None if when is None else (when.date() - clock.today()).days

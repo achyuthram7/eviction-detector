@@ -89,7 +89,7 @@ that comparison as a list of problems to fix rather than as statistics.
   Each deploy rebuilds the demo data, so case numbers and links can change.
 - **Rely on the screenshots, not the website, for results.** The free hosting plan forgets
   submitted answers when the site sleeps (after 15 minutes without visitors) or restarts.
-- **The judge and admin accounts can sign in; the facilitator role was removed.**
+- **The judge and admin accounts can sign in.**
   - The judge can see tenant answers that matched a case, on that case's page, marked
     "Unverified".
   - Landlord answers sent through "Find your case", and tenant answers whose name didn't match,

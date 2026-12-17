@@ -12,9 +12,9 @@ step, no background worker and no network call at runtime.
  daily Odyssey export (CSV)          party phones / browsers           staff browsers
             │                                  │                              │
             ▼                                  ▼                              ▼
-   core.importer ──► core.pipeline ◄── app/routes/public.py         app/routes/staff.py, admin.py
-   validate, upsert      │  parties & tokens (core.parties)              │ queue, case page, call log,
-   idempotent, report    │  standing policy (core.intake)                │ diversion checklist, audit
+   core.importer ──► core.pipeline ◄── app/routes/public.py         app/routes/staff.py, admin.py,
+   validate, upsert      │  parties & tokens (core.parties)              │ outreach.py: queue, case page,
+   idempotent, report    │  standing policy (core.intake)                │ uploads, model, letters, audit
                          │  working status (core.status)                 │
                          │  reconciliation (core.reconcile)              │
                          │  rescoring (core.scoring_service)             │
@@ -55,7 +55,8 @@ evaluation exercises exactly the code the app runs. Ground truth lives in
 - `POST` validates, closes the timing row and upserts the party's single response row
   (`revision` counts resubmissions). It then refreshes status and rescores.
 - `/find` (case number + last name) always returns the same neutral page. A tenant match is
-  attached *unverified* and never overwrites link answers; anything else goes to the review queue.
+  attached *unverified* and never overwrites link answers; anything else is kept unattached and
+  listed on the judge's case page.
 - `/policy/{token}` saves the landlord's standing policy and applies it to every open case of that
   plaintiff. New filings pick it up on import.
 
@@ -70,7 +71,7 @@ evaluation exercises exactly the code the app runs. Ground truth lives in
 **Restricted cases** (`core/queue.py`)
 - `is_restricted = confidential_flag OR sealed_flag` (plus optional events in config).
 - Judge queries exclude restricted cases, and their URLs return 404 (logged as
-  `view_denied`). Facilitators and admins see a *Restricted* badge.
+  `view_denied`). Admins see them on Links & letters with a *Restricted* badge.
 - Every case view is written to `audit_log` with a `restricted` flag.
 
 ## Data model
