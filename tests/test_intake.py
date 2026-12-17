@@ -126,3 +126,17 @@ def test_qr_png_encodes_token_link_not_case_number(session):
     assert party.token in url and party.case.case_number not in url
     png = qr_png(url)
     assert png[:8] == b"\x89PNG\r\n\x1a\n" and len(png) > 200
+
+
+def test_find_name_label_follows_the_role(client):
+    def label(page: str) -> str:
+        return page.split('<label for="f-last_name">')[1].split("</label>")[0]
+
+    tenant = label(client.get("/find").text)
+    assert '<span data-show-when="role=tenant">Your last name</span>' in tenant
+    assert '<span data-show-when="role=landlord" hidden>Your last name or company name' in tenant
+    landlord = label(client.get("/find?role=landlord").text)
+    assert '<span data-show-when="role=tenant" hidden>Your last name</span>' in landlord
+    assert '<span data-show-when="role=landlord">Your last name or company name' in landlord
+    spanish = label(client.get("/find?role=landlord&lang=es").text)
+    assert '<span data-show-when="role=landlord">Su apellido o el nombre de su empresa' in spanish

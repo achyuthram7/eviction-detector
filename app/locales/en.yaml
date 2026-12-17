@@ -100,6 +100,7 @@ role_landlord: "Landlord"
 show_questions: "Show the questions"
 q_case_number: "Case number (from your court papers)"
 q_last_name: "Your last name"
+q_last_name_landlord: "Your last name or company name"
 find_done_title: "Thank you"
 find_done_body: "If the case number and last name match a case, your answers are added to it. If not, they are kept for court staff to see. For your privacy, this page never says whether a case was found."
 

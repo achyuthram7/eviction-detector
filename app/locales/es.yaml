@@ -101,6 +101,7 @@ role_landlord: "Propietario/a"
 show_questions: "Mostrar las preguntas"
 q_case_number: "Número de caso (de sus documentos del tribunal)"
 q_last_name: "Su apellido"
+q_last_name_landlord: "Su apellido o el nombre de su empresa"
 find_done_title: "Gracias"
 find_done_body: "Si el número de caso y el apellido coinciden con un caso, sus respuestas se agregan a ese caso. Si no, se guardan para que el personal del tribunal las vea. Por su privacidad, esta página nunca indica si se encontró un caso."
 

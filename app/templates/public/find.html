@@ -40,7 +40,8 @@
       {% if errors.get('case_number') %}<p class="error" id="err-case_number">{{ t(errors.get('case_number')) }}</p>{% endif %}
     </div>
     <div class="field{% if errors.get('last_name') %} has-error{% endif %}">
-      <label for="f-last_name">{{ t('q_last_name') }}</label>
+      {# Landlords are often companies, so their label asks for a company name too. #}
+      <label for="f-last_name"><span data-show-when="role=tenant"{% if role != 'tenant' %} hidden{% endif %}>{{ t('q_last_name') }}</span><span data-show-when="role=landlord"{% if role != 'landlord' %} hidden{% endif %}>{{ t('q_last_name_landlord') }}</span></label>
       <input id="f-last_name" name="last_name" autocomplete="family-name" maxlength="80" value="{{ entered.get('last_name', '') }}" required{% if errors.get('last_name') %} aria-invalid="true" aria-describedby="err-last_name"{% endif %}>
       {% if errors.get('last_name') %}<p class="error" id="err-last_name">{{ t(errors.get('last_name')) }}</p>{% endif %}
     </div>
